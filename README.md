@@ -197,7 +197,9 @@ First launch: **Pengaturan** → Server URL → Device token (`SHII_DEVICE_TOKEN
 
 ## GitHub Actions
 
-Workflow: `.github/workflows/android.yml`
+> **Current blocker:** the local `gh` token has scopes `repo`, `read:org`, `gist` but **not `workflow`**, so GitHub rejects pushing `.github/workflows/android.yml` (`refusing to allow an OAuth App to create or update workflow ... without workflow scope`). The workflow file is ready on the local branch `ci-workflow`. After granting scope with `gh auth refresh -h github.com -s workflow` (device-code approval), push/restore the workflow. Until then, `dist/shii-0.2.0-debug.apk` is the local build artifact.
+
+Workflow: `.github/workflows/android.yml` (on branch `ci-workflow`)
 
 - Triggers on pushes touching `android/**` or the workflow, `workflow_dispatch`, and `v*` tags.
 - Installs JDK 17, Android platform 37, build-tools 37.
@@ -205,7 +207,7 @@ Workflow: `.github/workflows/android.yml`
 - Uploads `shii-debug-apk` artifact.
 - On `v*` tags, creates/updates a GitHub Release and attaches the debug APK.
 
-Local release flow:
+Local release flow once the workflow is pushed:
 
 ```bash
 cd /root/projects/project-shii
