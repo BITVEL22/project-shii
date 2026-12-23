@@ -1,0 +1,5 @@
+name: phone-bridge
+version: "0.1.0"
+description: Project Shii Android phone bridge tools
+provides_tools:
+  - phone_get_state

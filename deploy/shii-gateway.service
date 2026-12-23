@@ -1,0 +1,17 @@
+[Unit]
+Description=Project Shii Gateway (public :9130 + internal :9131)
+After=network-online.target hermes-gateway.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/root/projects/project-shii
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/root/projects/project-shii/.venv/bin/python -m shii_gateway.run
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target
