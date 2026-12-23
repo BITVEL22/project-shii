@@ -22,9 +22,13 @@ tests/audio/
 
 # Android (future)
 android/.gradle/
+android/.kotlin/
+android/.idea/
 android/local.properties
 android/**/build/
+*.iml
 *.apk
 *.aab
 *.keystore
 *.jks
+dist/

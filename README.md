@@ -1,6 +1,8 @@
-# Project Shii — Phase 0
+# Project Shii — Phase 0 + Android 0.1
 
-**Status:** local Phase 0 complete; Cloudflare hostname + Access policy still needs to be added in the Cloudflare dashboard.
+**Shii** = **System Handling Intelligence Interface**
+
+**Status:** Phase 0 local complete, `/stt` live, Android 0.1 debug APK built. Cloudflare tunnel hostname `shii.example.com` is live in tunnel-only mode.
 
 ## What is running
 
@@ -133,9 +135,58 @@ systemctl --user start shii-gateway
 
 `plugin_smoke_test.py` verifies `phone_get_state` through the Hermes plugin and API.
 
+## Android app 0.1
+
+Source: `android/`
+
+Built debug APK: `dist/shii-0.1.0-debug.apk` (not committed; build artifact).
+
+Features in this first shell:
+
+- Kotlin + Jetpack Compose, package `dev.projectshii.assistant`, label **Shii**
+- Settings: server URL (default `https://shii.example.com`) + device token stored in SharedPreferences
+- Text chat through `POST /api/chat` (non-streaming in 0.1)
+- Voice recording via `MediaRecorder` → `POST /stt` → text → chat
+- Android `TextToSpeech` reply, language selected from STT result (`id` / `en`)
+- Floating eye overlay via `SYSTEM_ALERT_WINDOW` + foreground service; tap opens Shii
+- Runtime microphone permission request
+- No root required
+
+Known limits of 0.1:
+
+- Chat is non-streaming; tool progress UI comes later.
+- Overlay eye is a static open eye; the `ScreenAccessManager` open/closed gate arrives with Accessibility in Phase 2.
+- No AccessibilityService, WhatsApp/YouTube automation, or wake word yet.
+- No `VoiceInteractionService` default-assistant role yet.
+- Token must be entered manually on first launch; it is not embedded in the APK.
+- Debug APK only; no release signing yet.
+
+### Build
+
+```bash
+cd android
+export ANDROID_HOME=/opt/android-sdk
+export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+./gradlew assembleDebug
+```
+
+Output:
+
+```text
+android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+### Install
+
+```bash
+adb install -r dist/shii-0.1.0-debug.apk
+```
+
+First launch: **Pengaturan** → Server URL → Device token (`SHII_DEVICE_TOKEN` from server `.env`).
+
 ## Current limitations
 
-- No Android app yet; Phase 1.
+- Android 0.1 shell exists; no AccessibilityService, WhatsApp/YouTube automation, vision, or wake word yet.
 - `/stt` is live; `/vision` is Phase 3.
 - `phone_bridge` only registers `phone_get_state`; UI automation tools arrive in Phase 2.
 - Cloudflare hostname `shii.example.com` is live; local Tailscale/router DNS may lag behind Cloudflare DNS for a few minutes.
