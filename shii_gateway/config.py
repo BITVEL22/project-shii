@@ -1,0 +1,59 @@
+"""Environment-backed settings for the Shii Gateway."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+ROOT = Path(__file__).resolve().parent.parent
+load_dotenv(ROOT / ".env")
+
+
+@dataclass(frozen=True)
+class Settings:
+    hermes_api_base: str
+    hermes_api_key: str
+    hermes_model: str
+    public_host: str
+    public_port: int
+    internal_host: str
+    internal_port: int
+    device_token: str
+    internal_token: str
+    phone_rpc_timeout_seconds: float
+
+    @property
+    def chat_url(self) -> str:
+        return self.hermes_api_base.rstrip("/") + "/chat/completions"
+
+
+def _required(name: str) -> str:
+    value = os.environ.get(name, "").strip()
+    if not value:
+        raise RuntimeError(f"Missing required setting: {name}")
+    return value
+
+
+def _bool(name: str, default: bool = False) -> bool:
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def load_settings() -> Settings:
+    return Settings(
+        hermes_api_base=_required("HERMES_API_BASE"),
+        hermes_api_key=_required("HERMES_API_KEY"),
+        hermes_model=os.environ.get("HERMES_MODEL", "random-shi").strip(),
+        public_host=os.environ.get("SHII_PUBLIC_HOST", "127.0.0.1").strip(),
+        public_port=int(os.environ.get("SHII_PUBLIC_PORT", "9130")),
+        internal_host=os.environ.get("SHII_INTERNAL_HOST", "127.0.0.1").strip(),
+        internal_port=int(os.environ.get("SHII_INTERNAL_PORT", "9131")),
+        device_token=_required("SHII_DEVICE_TOKEN"),
+        internal_token=_required("SHII_INTERNAL_TOKEN"),
+        phone_rpc_timeout_seconds=float(os.environ.get("SHII_PHONE_RPC_TIMEOUT_SECONDS", "45")),
+    )
