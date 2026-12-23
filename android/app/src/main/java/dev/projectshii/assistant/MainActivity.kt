@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -12,33 +11,27 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -49,12 +42,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.theme.ColorSchemeMode
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.ThemeController
 
 private data class ChatMessage(val role: String, val text: String)
 
@@ -80,8 +83,7 @@ class MainActivity : ComponentActivity() {
                     api = api,
                     recorder = recorder,
                     tts = tts,
-                    overlayAllowed = canOverlay,
-                    onRefreshOverlayPermission = { overlayAllowed.value = Settings.canDrawOverlays(this) }
+                    overlayAllowed = canOverlay
                 )
             }
         }
@@ -100,17 +102,13 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun ShiiTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = Color(0xFF6EE7F9),
-            onPrimary = Color(0xFF0B1020),
-            background = Color(0xFF0B1020),
-            surface = Color(0xFF121A2E),
-            onBackground = Color(0xFFE5E7EB),
-            onSurface = Color(0xFFE5E7EB)
-        ),
-        content = content
-    )
+    val controller = remember {
+        ThemeController(
+            colorSchemeMode = ColorSchemeMode.Dark,
+            keyColor = Color(0xFF6EE7F9)
+        )
+    }
+    MiuixTheme(controller = controller, content = content)
 }
 
 @Composable
@@ -119,16 +117,18 @@ private fun ShiiScreen(
     api: ShiiApi,
     recorder: VoiceRecorder,
     tts: TtsController,
-    overlayAllowed: Boolean,
-    onRefreshOverlayPermission: () -> Unit
+    overlayAllowed: Boolean
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var serverUrl by remember { mutableStateOf(store.serverUrl) }
     var token by remember { mutableStateOf(store.deviceToken) }
+    var serverInput by remember { mutableStateOf(store.serverUrl) }
+    var tokenInput by remember { mutableStateOf(store.deviceToken) }
+    var agentInput by remember { mutableStateOf("shii") }
+    var agentInfo by remember { mutableStateOf("") }
     var showSettings by remember { mutableStateOf(store.deviceToken.isBlank()) }
-    var input by remember { mutableStateOf("") }
+    val inputState = rememberTextFieldState()
     var busy by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
     var overlayStarted by remember { mutableStateOf(false) }
@@ -137,6 +137,18 @@ private fun ShiiScreen(
     }
     var lastLanguage by remember { mutableStateOf("en") }
     val messages = remember { mutableStateListOf<ChatMessage>() }
+
+    LaunchedEffect(showSettings, token) {
+        if (showSettings && token.isNotBlank()) {
+            try {
+                val cfg = api.getConfig()
+                agentInput = cfg.profile
+                agentInfo = "${cfg.provider ?: "-"} · ${cfg.model ?: "-"}"
+            } catch (error: Exception) {
+                agentInfo = "Gagal memuat info: ${error.message}"
+            }
+        }
+    }
 
     fun beginRecording() {
         if (busy) return
@@ -149,20 +161,13 @@ private fun ShiiScreen(
         }
     }
 
-    fun askShii(text: String) {
-        if (busy || text.isBlank()) return
-        if (token.isBlank()) {
-            status = "Atur token dulu"
-            showSettings = true
-            return
-        }
-        messages.add(ChatMessage("user", text.trim()))
-        input = ""
+    fun sendTextToShii(text: String) {
+        messages.add(ChatMessage("user", text))
         busy = true
         status = "Shii sedang berpikir..."
         scope.launch {
             try {
-                val reply = api.chat(text.trim(), store.sessionId)
+                val reply = api.chat(text, store.sessionId)
                 messages.add(ChatMessage("assistant", reply))
                 tts.speak(reply, lastLanguage)
                 status = "Siap"
@@ -174,6 +179,20 @@ private fun ShiiScreen(
                 busy = false
             }
         }
+    }
+
+    fun askShii(text: String) {
+        val clean = text.trim()
+        if (busy || clean.isBlank()) return
+        if (token.isBlank()) {
+            status = "Atur token dulu"
+            showSettings = true
+            return
+        }
+        inputState.edit {
+            replace(0, length, "")
+        }
+        sendTextToShii(clean)
     }
 
     fun stopAndTranscribe() {
@@ -241,7 +260,11 @@ private fun ShiiScreen(
         status = "Mata Shii aktif"
     }
 
-    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MiuixTheme.colorScheme.background)
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -252,48 +275,40 @@ private fun ShiiScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Shii",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
+                        style = MiuixTheme.textStyles.headline1,
+                        color = MiuixTheme.colorScheme.primary
                     )
                     Text(
                         text = "System Handling Interpretation Interface",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onBackgroundVariant
                     )
                 }
-                TextButton(onClick = { showSettings = true }) {
-                    Text("Pengaturan")
-                }
+                TextButton(text = "Pengaturan", onClick = { showSettings = true })
             }
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (busy) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(14.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(Modifier.width(8.dp))
-                }
                 Text(
                     text = status,
-                    color = if (busy) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f),
-                    fontSize = 12.sp,
+                    style = MiuixTheme.textStyles.body2,
+                    color = if (busy) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onBackgroundVariant,
                     modifier = Modifier.weight(1f)
                 )
-                OutlinedButton(onClick = { openOverlay() }) {
+                Button(
+                    onClick = { openOverlay() },
+                    colors = ButtonDefaults.buttonColors()
+                ) {
                     Text(
                         if (overlayStarted) "Mata aktif"
                         else if (overlayAllowed) "Tampilkan Mata"
@@ -313,8 +328,8 @@ private fun ShiiScreen(
                     item {
                         Text(
                             text = "Tekan “Bicara ke Shii” atau ketik pesan.",
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
-                            fontSize = 14.sp,
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onBackgroundVariant,
                             modifier = Modifier.padding(vertical = 24.dp)
                         )
                     }
@@ -328,83 +343,127 @@ private fun ShiiScreen(
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.Bottom
             ) {
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = { input = it },
+                TextField(
+                    state = inputState,
                     modifier = Modifier.weight(1f),
-                    placeholder = { Text("Tanya Shii...") },
-                    maxLines = 4
+                    label = "Tanya Shii...",
+                    useLabelAsPlaceholder = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    onKeyboardAction = { askShii(inputState.text.toString()) }
                 )
                 Spacer(Modifier.width(8.dp))
-                Button(onClick = { askShii(input) }, enabled = !busy && token.isNotBlank()) {
+                Button(
+                    onClick = { askShii(inputState.text.toString()) },
+                    enabled = !busy && token.isNotBlank(),
+                    colors = ButtonDefaults.buttonColorsPrimary()
+                ) {
                     Text("Kirim")
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(
+            Spacer(Modifier.padding(top = 4.dp))
+            Button(
                 onClick = { toggleRecording() },
                 enabled = !busy,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
+                    .padding(horizontal = 12.dp),
+                colors = if (recording) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors()
             ) {
                 Text(if (recording) "Berhenti & Kirim" else "Bicara ke Shii")
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.padding(bottom = 10.dp))
         }
     }
 
     if (showSettings) {
-        AlertDialog(
+        Dialog(
             onDismissRequest = {
                 if (token.isNotBlank()) showSettings = false
-            },
-            title = { Text("Pengaturan Shii") },
-            text = {
+            }
+        ) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                cornerRadius = 24.dp,
+                insideMargin = PaddingValues(20.dp),
+                colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.surface)
+            ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = serverUrl,
-                        onValueChange = { serverUrl = it },
-                        label = { Text("Server URL") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                    Text(
+                        text = "Pengaturan Shii",
+                        style = MiuixTheme.textStyles.title2,
+                        color = MiuixTheme.colorScheme.onBackground
                     )
-                    OutlinedTextField(
-                        value = token,
-                        onValueChange = { token = it },
-                        label = { Text("Device token") },
+                    TextField(
+                        value = serverInput,
+                        onValueChange = { serverInput = it },
+                        label = "Server URL",
+                        singleLine = true
+                    )
+                    TextField(
+                        value = tokenInput,
+                        onValueChange = { tokenInput = it },
+                        label = "Device token",
                         singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        modifier = Modifier.fillMaxWidth()
+                        visualTransformation = PasswordVisualTransformation()
+                    )
+                    TextField(
+                        value = agentInput,
+                        onValueChange = { agentInput = it },
+                        label = "Agent profile",
+                        singleLine = true
                     )
                     Text(
-                        "Token diambil dari SHII_DEVICE_TOKEN di server. Jangan dibagikan.",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                        text = if (agentInfo.isNotBlank()) "Provider / model: $agentInfo" else "Agent menentukan provider dan model Hermes. Contoh: shii, default, random-shi.",
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onBackgroundVariant
                     )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    store.serverUrl = serverUrl
-                    store.deviceToken = token
-                    serverUrl = store.serverUrl
-                    token = store.deviceToken
-                    showSettings = false
-                    status = if (token.isBlank()) "Token belum diatur" else "Siap"
-                }) {
-                    Text("Simpan")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    if (token.isNotBlank()) showSettings = false
-                }) {
-                    Text("Tutup")
+                    Text(
+                        text = "Token diambil dari SHII_DEVICE_TOKEN di server. Jangan dibagikan.",
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onBackgroundVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(
+                            text = "Tutup",
+                            onClick = {
+                                if (token.isNotBlank()) showSettings = false
+                            }
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Button(
+                            onClick = {
+                                store.serverUrl = serverInput
+                                store.deviceToken = tokenInput
+                                token = store.deviceToken
+                                showSettings = false
+                                status = if (token.isBlank()) "Token belum diatur" else "Siap"
+                                if (token.isNotBlank() && agentInput.isNotBlank()) {
+                                    scope.launch {
+                                        try {
+                                            val cfg = api.switchAgent(agentInput.trim())
+                                            agentInput = cfg.profile
+                                            agentInfo = "${cfg.provider ?: "-"} · ${cfg.model ?: "-"}"
+                                            status = "Agent: ${cfg.profile} · ${cfg.provider ?: "-"}"
+                                        } catch (error: Exception) {
+                                            status = "Gagal ganti agent: ${error.message}"
+                                        }
+                                    }
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColorsPrimary()
+                        ) {
+                            Text("Simpan")
+                        }
+                    }
                 }
             }
-        )
+        }
     }
 }
 
@@ -415,15 +474,17 @@ private fun MessageBubble(message: ChatMessage) {
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
     ) {
-        Surface(
-            color = if (isUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-            contentColor = if (isUser) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-            shape = RoundedCornerShape(16.dp)
+        Card(
+            cornerRadius = 16.dp,
+            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            colors = CardDefaults.defaultColors(
+                color = if (isUser) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.surfaceVariant
+            )
         ) {
             Text(
                 text = message.text,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                fontSize = 14.sp
+                style = MiuixTheme.textStyles.body2,
+                color = if (isUser) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onBackground
             )
         }
     }

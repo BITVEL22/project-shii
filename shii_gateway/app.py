@@ -30,6 +30,7 @@ from pydantic import BaseModel, Field
 
 from . import __version__
 from .auth import is_valid_device_token, is_valid_internal_token
+from .backend import BackendManager
 from .config import load_settings
 from .phone_hub import (
     PhoneHub,
@@ -42,6 +43,7 @@ from .stt import transcribe_bytes
 logger = logging.getLogger("shii.gateway")
 settings = load_settings()
 hub = PhoneHub()
+backend = BackendManager()
 
 public_app = FastAPI(
     title="Project Shii Gateway (public)",
@@ -74,6 +76,10 @@ class PhoneRPCRequest(BaseModel):
     timeout_ms: int = Field(default=45000, ge=100, le=600000)
 
 
+class AgentSwitchRequest(BaseModel):
+    profile: str = Field(min_length=1, max_length=64)
+
+
 def _require_device(authorization: Optional[str]) -> None:
     if not is_valid_device_token(authorization, settings.device_token):
         raise HTTPException(status_code=401, detail="invalid device token")
@@ -86,7 +92,7 @@ def _require_internal(token: Optional[str]) -> None:
 
 def _hermes_headers(session_id: str, device_id: str, stream: bool) -> dict[str, str]:
     headers = {
-        "Authorization": f"Bearer {settings.hermes_api_key}",
+        "Authorization": f"Bearer {backend.api_key}",
         "Content-Type": "application/json",
         "X-Hermes-Session-Id": session_id,
         "X-Hermes-Session-Key": f"shii-phone-{device_id}"[:256],
@@ -100,15 +106,40 @@ def _hermes_headers(session_id: str, device_id: str, stream: bool) -> dict[str, 
 async def public_health(authorization: Optional[str] = Header(default=None)) -> dict[str, Any]:
     _require_device(authorization)
     phones = hub.connected_devices()
+    current = backend.current()
     return {
         "status": "ok",
         "service": "shii-gateway",
         "version": __version__,
-        "hermes_model": settings.hermes_model,
+        "hermes_profile": current.profile,
+        "hermes_model": current.model_alias,
+        "hermes_model_id": current.model,
+        "hermes_provider": current.provider,
         "stt_model": os.environ.get("SHII_STT_MODEL", "small"),
         "phone_connected": len(phones),
         "phones": phones,
     }
+
+
+@public_app.get("/api/config")
+async def get_config(authorization: Optional[str] = Header(default=None)) -> dict[str, Any]:
+    _require_device(authorization)
+    return backend.snapshot()
+
+
+@public_app.post("/api/config/agent")
+async def set_agent(
+    req: AgentSwitchRequest,
+    authorization: Optional[str] = Header(default=None),
+) -> dict[str, Any]:
+    _require_device(authorization)
+    try:
+        snapshot = await backend.switch(req.profile)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"agent switch failed: {exc}") from exc
+    return {"ok": True, **snapshot}
 
 
 @public_app.post("/api/chat")
@@ -124,7 +155,7 @@ async def chat(
         session_id = uuid.uuid4().hex
 
     payload = {
-        "model": settings.hermes_model,
+        "model": backend.model_alias,
         "messages": [{"role": "user", "content": req.text}],
         "stream": req.stream,
     }
@@ -134,7 +165,7 @@ async def chat(
     if req.stream:
         client = httpx.AsyncClient(timeout=timeout)
         try:
-            request = client.build_request("POST", settings.chat_url, json=payload, headers=headers)
+            request = client.build_request("POST", backend.chat_url, json=payload, headers=headers)
             upstream = await client.send(request, stream=True)
         except httpx.HTTPError as exc:
             await client.aclose()
@@ -169,7 +200,7 @@ async def chat(
 
     try:
         async with httpx.AsyncClient(timeout=timeout) as client:
-            upstream = await client.post(settings.chat_url, json=payload, headers=headers)
+            upstream = await client.post(backend.chat_url, json=payload, headers=headers)
     except httpx.HTTPError as exc:
         raise HTTPException(status_code=502, detail=f"hermes api unreachable: {exc}") from exc
 

@@ -15,6 +15,21 @@ import java.util.concurrent.TimeUnit
 
 data class SttResult(val text: String, val language: String?)
 
+data class AgentProfile(
+    val profile: String,
+    val model: String?,
+    val provider: String?,
+    val hasKey: Boolean
+)
+
+data class ConfigInfo(
+    val profile: String,
+    val modelAlias: String?,
+    val model: String?,
+    val provider: String?,
+    val profiles: List<AgentProfile>
+)
+
 class ShiiApi(private val store: SettingsStore) {
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -90,5 +105,57 @@ class ShiiApi(private val store: SettingsStore) {
                 .orEmpty()
             content.ifBlank { "(Shii tidak mengembalikan jawaban)" }
         }
+    }
+
+    suspend fun getConfig(): ConfigInfo = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url(url("/api/config"))
+            .header("Authorization", authHeader())
+            .get()
+            .build()
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException("HTTP ${response.code}: ${raw.take(300)}")
+            parseConfig(JSONObject(raw))
+        }
+    }
+
+    suspend fun switchAgent(profile: String): ConfigInfo = withContext(Dispatchers.IO) {
+        val payload = JSONObject().put("profile", profile).toString()
+        val request = Request.Builder()
+            .url(url("/api/config/agent"))
+            .header("Authorization", authHeader())
+            .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException("HTTP ${response.code}: ${raw.take(300)}")
+            parseConfig(JSONObject(raw))
+        }
+    }
+
+    private fun parseConfig(json: JSONObject): ConfigInfo {
+        val profiles = mutableListOf<AgentProfile>()
+        val array = json.optJSONArray("profiles")
+        if (array != null) {
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                profiles.add(
+                    AgentProfile(
+                        profile = item.optString("profile"),
+                        model = item.optString("model").ifBlank { null },
+                        provider = item.optString("provider_name").ifBlank { item.optString("provider") }.ifBlank { null },
+                        hasKey = item.optBoolean("has_key", false)
+                    )
+                )
+            }
+        }
+        return ConfigInfo(
+            profile = json.optString("profile", "shii"),
+            modelAlias = json.optString("model_alias").ifBlank { null },
+            model = json.optString("model").ifBlank { null },
+            provider = json.optString("provider").ifBlank { null },
+            profiles = profiles
+        )
     }
 }

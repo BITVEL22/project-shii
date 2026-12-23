@@ -18,7 +18,9 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.provider.Settings
 import android.text.InputType
 import android.util.Log
@@ -37,10 +39,6 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.card.MaterialCardView
-import com.google.android.material.textfield.TextInputEditText
-import com.google.android.material.textfield.TextInputLayout
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -67,6 +65,8 @@ class EyeOverlayService : Service() {
     private var busy = false
     private var recording = false
     private var lastLanguage = "en"
+    private var progress = -1
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onCreate() {
         super.onCreate()
@@ -139,6 +139,7 @@ class EyeOverlayService : Service() {
         val view = EyeView(this).apply {
             anchorX = x
             anchorY = y
+            this.progress = this@EyeOverlayService.progress
             onTap = { togglePanel() }
             onLongPress = { openApp() }
             onMove = { nx, ny ->
@@ -174,162 +175,12 @@ class EyeOverlayService : Service() {
             showPanel()
         } catch (error: Throwable) {
             Log.e(TAG, "showPanel failed", error)
-            try {
-                closePanel()
-                showFallbackPanel()
-            } catch (fallbackError: Throwable) {
-                Log.e(TAG, "fallback panel failed", fallbackError)
-                Toast.makeText(this, "Shii overlay error: ${fallbackError.message}", Toast.LENGTH_LONG).show()
-            }
+            closePanel()
+            Toast.makeText(this, "Shii overlay error: ${error.message}", Toast.LENGTH_LONG).show()
         }
     }
 
     private fun showPanel() {
-        if (panelView != null) return
-        if (!Settings.canDrawOverlays(this)) return
-        val wm = windowManager ?: return
-        val width = minOf(resources.displayMetrics.widthPixels - dp(24), dp(460)).coerceAtLeast(dp(280))
-
-        val card = MaterialCardView(this).apply {
-            radius = dp(24).toFloat()
-            cardElevation = dp(8).toFloat()
-            setCardBackgroundColor(Color.parseColor("#121A2E"))
-            strokeColor = Color.parseColor("#334155")
-            strokeWidth = dp(1)
-            isFocusableInTouchMode = true
-            setOnKeyListener { _, keyCode, event ->
-                if (keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
-                    closePanel()
-                    true
-                } else {
-                    false
-                }
-            }
-        }
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-        }
-
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val title = TextView(this).apply {
-            text = "Shii"
-            textSize = 22f
-            setTextColor(Color.parseColor("#6EE7F9"))
-            typeface = Typeface.DEFAULT_BOLD
-        }
-        header.addView(title, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        val close = MaterialButton(this).apply {
-            text = "Tutup"
-            textSize = 12f
-            setTextColor(Color.parseColor("#CBD5E1"))
-            backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
-            insetTop = 0
-            insetBottom = 0
-            minHeight = 0
-            minimumHeight = 0
-            setPadding(dp(8), 0, dp(8), 0)
-            setOnClickListener { closePanel() }
-        }
-        header.addView(close)
-        root.addView(header)
-
-        val subtitle = TextView(this).apply {
-            text = "System Handling Interpretation Interface"
-            textSize = 10f
-            setTextColor(Color.parseColor("#94A3B8"))
-        }
-        root.addView(subtitle)
-
-        val status = TextView(this).apply {
-            text = if (store.deviceToken.isBlank()) "Atur token di aplikasi Shii dulu" else "Siap membantu"
-            textSize = 12f
-            setTextColor(Color.parseColor("#94A3B8"))
-            setPadding(0, dp(8), 0, dp(6))
-        }
-        root.addView(status)
-
-        val reply = TextView(this).apply {
-            textSize = 14f
-            setTextColor(Color.parseColor("#E5E7EB"))
-            setPadding(0, 0, 0, dp(8))
-        }
-        root.addView(reply)
-
-        val inputLayout = TextInputLayout(this).apply {
-            hint = "Tanya Shii..."
-            boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
-            boxBackgroundColor = Color.parseColor("#0B1020")
-            setBoxStrokeColorStateList(ColorStateList.valueOf(Color.parseColor("#6EE7F9")))
-            setHintTextColor(ColorStateList.valueOf(Color.parseColor("#94A3B8")))
-        }
-        val input = TextInputEditText(inputLayout.context).apply {
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            maxLines = 3
-            setTextColor(Color.parseColor("#E5E7EB"))
-            setHintTextColor(Color.parseColor("#94A3B8"))
-            imeOptions = EditorInfo.IME_ACTION_SEND
-            setOnEditorActionListener { _, actionId, _ ->
-                if (actionId == EditorInfo.IME_ACTION_SEND) {
-                    sendFromPanel()
-                    true
-                } else {
-                    false
-                }
-            }
-        }
-        inputLayout.addView(input)
-        root.addView(inputLayout)
-
-        val buttons = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(8), 0, 0)
-        }
-        val sendButton = MaterialButton(this).apply {
-            text = "Kirim"
-            setOnClickListener { sendFromPanel() }
-        }
-        val voiceButton = MaterialButton(this).apply {
-            text = "Bicara"
-            setOnClickListener { toggleRecordingFromPanel() }
-        }
-        buttons.addView(sendButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        buttons.addView(voiceButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        root.addView(buttons)
-        card.addView(root)
-
-        val params = WindowManager.LayoutParams(
-            width,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_DIM_BEHIND,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = dp(96)
-            dimAmount = 0.25f
-            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
-        }
-        try {
-            wm.addView(card, params)
-        } catch (_: Exception) {
-            return
-        }
-        panelView = card
-        panelInput = input
-        panelStatus = status
-        panelReply = reply
-        panelSend = sendButton
-        panelVoice = voiceButton
-        updatePanelButtons()
-        card.requestFocus()
-    }
-
-    private fun showFallbackPanel() {
         if (panelView != null) return
         if (!Settings.canDrawOverlays(this)) return
         val wm = windowManager ?: return
@@ -491,6 +342,20 @@ class EyeOverlayService : Service() {
         panelStatus?.text = text
     }
 
+    private fun setProgress(value: Int) {
+        progress = value
+        eyeView?.let { view ->
+            view.progress = value
+            view.invalidate()
+        }
+    }
+
+    private fun completeProgress() {
+        setProgress(100)
+        mainHandler.removeCallbacksAndMessages(null)
+        mainHandler.postDelayed({ setProgress(-1) }, 1200L)
+    }
+
     private fun updatePanelButtons() {
         panelSend?.isEnabled = !busy
         panelVoice?.text = if (recording) "Berhenti" else "Bicara"
@@ -507,6 +372,7 @@ class EyeOverlayService : Service() {
         panelInput?.setText("")
         hideKeyboard()
         busy = true
+        setProgress(20)
         panelReply?.text = ""
         updatePanelStatus("Shii sedang berpikir...")
         updatePanelButtons()
@@ -515,8 +381,10 @@ class EyeOverlayService : Service() {
                 val answer = api.chat(text, store.sessionId)
                 panelReply?.text = answer
                 updatePanelStatus("Siap")
+                completeProgress()
                 tts.speak(answer, lastLanguage)
             } catch (error: Exception) {
+                setProgress(99)
                 updatePanelStatus("Gagal: ${error.message}")
             } finally {
                 busy = false
@@ -540,6 +408,7 @@ class EyeOverlayService : Service() {
         try {
             recorder.start()
             recording = true
+            setProgress(10)
             updatePanelStatus("Mendengarkan...")
             updatePanelButtons()
         } catch (error: Exception) {
@@ -556,6 +425,7 @@ class EyeOverlayService : Service() {
             return
         }
         busy = true
+        setProgress(35)
         panelReply?.text = ""
         updatePanelStatus("Mentranskripsi suara...")
         updatePanelButtons()
@@ -570,11 +440,14 @@ class EyeOverlayService : Service() {
                 panelInput?.setText(result.text)
                 panelInput?.setSelection(result.text.length)
                 updatePanelStatus("Shii sedang berpikir...")
+                setProgress(55)
                 val answer = api.chat(result.text, store.sessionId)
                 panelReply?.text = answer
                 updatePanelStatus("Siap")
+                completeProgress()
                 tts.speak(answer, lastLanguage)
             } catch (error: Exception) {
+                setProgress(99)
                 updatePanelStatus("Gagal: ${error.message}")
             } finally {
                 busy = false
@@ -602,6 +475,7 @@ class EyeOverlayService : Service() {
 
     override fun onDestroy() {
         scope.cancel()
+        mainHandler.removeCallbacksAndMessages(null)
         closePanel()
         eyeView?.let { view -> windowManager?.removeView(view) }
         eyeView = null
@@ -628,6 +502,7 @@ private class EyeView(context: Context) : View(context) {
     var onMoveEnd: (() -> Unit)? = null
     var anchorX: Int = 0
     var anchorY: Int = 0
+    var progress: Int = -1
 
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private var downRawX = 0f
@@ -648,6 +523,21 @@ private class EyeView(context: Context) : View(context) {
     }
     private val glintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
+    }
+    private val ringBackground = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#334155")
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val ringProgress = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#6EE7F9")
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val percentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#6EE7F9")
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.DEFAULT_BOLD
     }
 
     init {
@@ -712,6 +602,20 @@ private class EyeView(context: Context) : View(context) {
         val cy = height / 2f
         val radius = width / 2f
         canvas.drawCircle(cx, cy, radius * 0.92f, background)
+
+        if (progress in 0..100) {
+            val stroke = radius * 0.13f
+            ringBackground.strokeWidth = stroke
+            ringProgress.strokeWidth = stroke
+            val inset = stroke / 2f + radius * 0.08f
+            val oval = RectF(cx - radius + inset, cy - radius + inset, cx + radius - inset, cy + radius - inset)
+            canvas.drawArc(oval, -90f, 360f, false, ringBackground)
+            canvas.drawArc(oval, -90f, 360f * (progress / 100f), false, ringProgress)
+            percentPaint.textSize = radius * 0.46f
+            val baseline = cy - (percentPaint.descent() + percentPaint.ascent()) / 2f
+            canvas.drawText("$progress%", cx, baseline, percentPaint)
+            return
+        }
 
         val rx = radius * 0.56f
         val ry = radius * 0.34f
