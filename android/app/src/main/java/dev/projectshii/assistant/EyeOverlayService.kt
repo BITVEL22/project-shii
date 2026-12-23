@@ -16,10 +16,12 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
 import android.text.InputType
+import android.util.Log
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -28,8 +30,11 @@ import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.google.android.material.button.MaterialButton
@@ -54,11 +59,11 @@ class EyeOverlayService : Service() {
     private lateinit var tts: TtsController
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    private var panelInput: TextInputEditText? = null
+    private var panelInput: EditText? = null
     private var panelStatus: TextView? = null
     private var panelReply: TextView? = null
-    private var panelSend: MaterialButton? = null
-    private var panelVoice: MaterialButton? = null
+    private var panelSend: Button? = null
+    private var panelVoice: Button? = null
     private var busy = false
     private var recording = false
     private var lastLanguage = "en"
@@ -161,7 +166,22 @@ class EyeOverlayService : Service() {
     }
 
     private fun togglePanel() {
-        if (panelView != null) closePanel() else showPanel()
+        if (panelView != null) {
+            closePanel()
+            return
+        }
+        try {
+            showPanel()
+        } catch (error: Throwable) {
+            Log.e(TAG, "showPanel failed", error)
+            try {
+                closePanel()
+                showFallbackPanel()
+            } catch (fallbackError: Throwable) {
+                Log.e(TAG, "fallback panel failed", fallbackError)
+                Toast.makeText(this, "Shii overlay error: ${fallbackError.message}", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private fun showPanel() {
@@ -309,6 +329,149 @@ class EyeOverlayService : Service() {
         card.requestFocus()
     }
 
+    private fun showFallbackPanel() {
+        if (panelView != null) return
+        if (!Settings.canDrawOverlays(this)) return
+        val wm = windowManager ?: return
+        val width = minOf(resources.displayMetrics.widthPixels - dp(24), dp(460)).coerceAtLeast(dp(280))
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                setColor(Color.parseColor("#121A2E"))
+                cornerRadius = dp(24).toFloat()
+                setStroke(dp(1), Color.parseColor("#334155"))
+            }
+            isFocusableInTouchMode = true
+            setOnKeyListener { _, keyCode, event ->
+                if (keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
+                    closePanel()
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val title = TextView(this).apply {
+            text = "Shii"
+            textSize = 22f
+            setTextColor(Color.parseColor("#6EE7F9"))
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        header.addView(title, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        val close = TextView(this).apply {
+            text = "Tutup"
+            textSize = 12f
+            setTextColor(Color.parseColor("#CBD5E1"))
+            setPadding(dp(12), dp(8), dp(4), dp(8))
+            setOnClickListener { closePanel() }
+        }
+        header.addView(close)
+        root.addView(header)
+
+        val subtitle = TextView(this).apply {
+            text = "System Handling Interpretation Interface"
+            textSize = 10f
+            setTextColor(Color.parseColor("#94A3B8"))
+        }
+        root.addView(subtitle)
+
+        val status = TextView(this).apply {
+            text = if (store.deviceToken.isBlank()) "Atur token di aplikasi Shii dulu" else "Siap membantu"
+            textSize = 12f
+            setTextColor(Color.parseColor("#94A3B8"))
+            setPadding(0, dp(8), 0, dp(6))
+        }
+        root.addView(status)
+
+        val reply = TextView(this).apply {
+            textSize = 14f
+            setTextColor(Color.parseColor("#E5E7EB"))
+            setPadding(0, 0, 0, dp(8))
+        }
+        root.addView(reply)
+
+        val input = EditText(this).apply {
+            hint = "Tanya Shii..."
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            maxLines = 3
+            textSize = 14f
+            setTextColor(Color.parseColor("#E5E7EB"))
+            setHintTextColor(Color.parseColor("#94A3B8"))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                setColor(Color.parseColor("#0B1020"))
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(1), Color.parseColor("#6EE7F9"))
+            }
+            imeOptions = EditorInfo.IME_ACTION_SEND
+            setOnEditorActionListener { _, actionId, _ ->
+                if (actionId == EditorInfo.IME_ACTION_SEND) {
+                    sendFromPanel()
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+        root.addView(input, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+
+        val buttons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(8), 0, 0)
+        }
+        val sendButton = Button(this).apply {
+            text = "Kirim"
+            isAllCaps = false
+            textSize = 14f
+            setTextColor(Color.parseColor("#0B1020"))
+            backgroundTintList = ColorStateList.valueOf(Color.parseColor("#6EE7F9"))
+            setOnClickListener { sendFromPanel() }
+        }
+        val voiceButton = Button(this).apply {
+            text = "Bicara"
+            isAllCaps = false
+            textSize = 14f
+            setOnClickListener { toggleRecordingFromPanel() }
+        }
+        buttons.addView(sendButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        buttons.addView(voiceButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        root.addView(buttons)
+
+        val params = WindowManager.LayoutParams(
+            width,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            y = dp(96)
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
+        }
+        wm.addView(root, params)
+        panelView = root
+        panelInput = input
+        panelStatus = status
+        panelReply = reply
+        panelSend = sendButton
+        panelVoice = voiceButton
+        updatePanelButtons()
+        root.requestFocus()
+    }
+
     private fun closePanel() {
         panelInput?.let { input ->
             val imm = getSystemService(InputMethodManager::class.java)
@@ -452,6 +615,7 @@ class EyeOverlayService : Service() {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     companion object {
+        private const val TAG = "ShiiOverlay"
         private const val CHANNEL_ID = "shii_overlay"
         private const val NOTIFICATION_ID = 1001
     }
