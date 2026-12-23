@@ -1,8 +1,8 @@
-# Project Shii — Phase 0 + Android 0.1
+# Project Shii — Phase 0 + Android 0.1.1
 
 **Shii** = **System Handling Interpretation Interface**
 
-**Status:** Phase 0 local complete, `/stt` live, Android 0.1 debug APK built. Cloudflare tunnel hostname `shii.example.com` is live in tunnel-only mode.
+**Status:** Phase 0 local complete, `/stt` live, Android 0.1.1 debug APK built. Cloudflare tunnel hostname `shii.example.com` is live in tunnel-only mode.
 
 ## What is running
 
@@ -135,27 +135,32 @@ systemctl --user start shii-gateway
 
 `plugin_smoke_test.py` verifies `phone_get_state` through the Hermes plugin and API.
 
-## Android app 0.1
+## Android app 0.1.1
 
 Source: `android/`
 
-Built debug APK: `dist/shii-0.1.0-debug.apk` (not committed; build artifact).
+Built debug APK: `dist/shii-0.1.1-debug.apk` (not committed; build artifact).
 
-Features in this first shell:
+Features in this shell:
 
 - Kotlin + Jetpack Compose, package `dev.projectshii.assistant`, label **Shii**
+- Material 3 theme (`Theme.Material3.DayNight.NoActionBar`) and Material 3 Compose components
 - Settings: server URL (default `https://shii.example.com`) + device token stored in SharedPreferences
-- Text chat through `POST /api/chat` (non-streaming in 0.1)
+- Text chat through `POST /api/chat` (non-streaming in 0.1.x)
 - Voice recording via `MediaRecorder` → `POST /stt` → text → chat
 - Android `TextToSpeech` reply, language selected from STT result (`id` / `en`)
-- Floating eye overlay via `SYSTEM_ALERT_WINDOW` + foreground service; tap opens Shii
+- Floating eye overlay via `SYSTEM_ALERT_WINDOW` + foreground service
+- Eye is **draggable**; position is persisted
+- Tap eye: opens a **Material 3 floating assistant panel** over the current app (text + voice)
+- Long-press eye: opens the full Shii app
+- Floating panel uses Material 3 `MaterialCardView`, `TextInputLayout`, and `MaterialButton`
 - Runtime microphone permission request
 - No root required
 
-Known limits of 0.1:
+Known limits of 0.1.1:
 
 - Chat is non-streaming; tool progress UI comes later.
-- Overlay eye is a static open eye; the `ScreenAccessManager` open/closed gate arrives with Accessibility in Phase 2.
+- Overlay eye is always-open visually; the `ScreenAccessManager` open/closed gate arrives with Accessibility in Phase 2.
 - No AccessibilityService, WhatsApp/YouTube automation, or wake word yet.
 - No `VoiceInteractionService` default-assistant role yet.
 - Token must be entered manually on first launch; it is not embedded in the APK.
@@ -179,14 +184,57 @@ android/app/build/outputs/apk/debug/app-debug.apk
 ### Install
 
 ```bash
-adb install -r dist/shii-0.1.0-debug.apk
+adb install -r dist/shii-0.1.1-debug.apk
 ```
 
 First launch: **Pengaturan** → Server URL → Device token (`SHII_DEVICE_TOKEN` from server `.env`).
 
+## Customization (current)
+
+Server settings live in `/root/projects/project-shii/.env` (mode 600):
+
+| Variable | What it controls |
+|---|---|
+| `HERMES_API_BASE` | Hermes API base; currently `http://127.0.0.1:8642/p/random-shi/v1` |
+| `HERMES_API_KEY` | Shii Gateway → Hermes API key; must match `API_SERVER_KEY` in the `random-shi` profile `.env` |
+| `HERMES_MODEL` | Hermes model alias sent to the API; currently `random-shi` |
+| `SHII_PUBLIC_HOST` / `SHII_PUBLIC_PORT` | Public listener; keep loopback `9130` |
+| `SHII_INTERNAL_HOST` / `SHII_INTERNAL_PORT` | Internal listener; keep loopback `9131` |
+| `SHII_DEVICE_TOKEN` | Token entered in the Android app |
+| `SHII_INTERNAL_TOKEN` | Token used by the Hermes `phone_bridge` plugin |
+| `SHII_STT_MODEL` | faster-whisper model: `base`, `small`, etc. |
+| `SHII_STT_DEVICE` / `SHII_STT_COMPUTE_TYPE` | STT device/quantization; default `cpu` / `int8` |
+| `SHII_STT_CPU_THREADS` | CPU threads for STT |
+| `SHII_STT_MAX_SECONDS` | Max audio duration |
+
+Useful commands:
+
+```bash
+# See the underlying Hermes model for the random-shi profile
+hermes -p random-shi config get model
+
+# Change the Hermes model/profile provider interactively
+hermes -p random-shi model
+
+# See Shii Gateway health (shows model alias + STT model)
+curl -H "Authorization: Bearer $SHII_DEVICE_TOKEN" \
+     https://shii.example.com/health
+
+# Restart Shii Gateway after .env changes
+systemctl --user restart shii-gateway
+```
+
+Notes:
+
+- `HERMES_MODEL` is the alias exposed by the Hermes API (`random-shi`). The actual model is configured in the Hermes profile; Shii keeps working when you change the profile model.
+- Rotating `SHII_DEVICE_TOKEN`: update `.env`, restart Shii Gateway, then update the token in Shii Settings.
+- Rotating `SHII_INTERNAL_TOKEN`: update the project `.env` and the `random-shi` profile `.env`, restart Shii Gateway and the Hermes gateway.
+- Android currently exposes only **Server URL** and **Device token** in Settings. Model picker, voice picker, theme picker, and wake-word settings are not implemented yet.
+- The app label/icon are in `android/app/src/main/res/values/strings.xml` and `drawable/ic_shii_eye.xml`; the Material 3 palette is in `themes.xml` and `MainActivity.kt`.
+
 ## Current limitations
 
-- Android 0.1 shell exists; no AccessibilityService, WhatsApp/YouTube automation, vision, or wake word yet.
+- Android 0.1.1 shell exists; no AccessibilityService, WhatsApp/YouTube automation, vision, or wake word yet.
 - `/stt` is live; `/vision` is Phase 3.
 - `phone_bridge` only registers `phone_get_state`; UI automation tools arrive in Phase 2.
 - Cloudflare hostname `shii.example.com` is live; local Tailscale/router DNS may lag behind Cloudflare DNS for a few minutes.

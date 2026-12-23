@@ -8,6 +8,7 @@ Both apps share one PhoneHub instance in this process.
 from __future__ import annotations
 
 import logging
+import os
 import uuid
 from typing import Any, Optional
 
@@ -103,6 +104,8 @@ async def public_health(authorization: Optional[str] = Header(default=None)) -> 
         "status": "ok",
         "service": "shii-gateway",
         "version": __version__,
+        "hermes_model": settings.hermes_model,
+        "stt_model": os.environ.get("SHII_STT_MODEL", "small"),
         "phone_connected": len(phones),
         "phones": phones,
     }
