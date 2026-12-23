@@ -1,6 +1,6 @@
 # Project Shii — Phase 0 + Android 0.1
 
-**Shii** = **System Handling Intelligence Interface**
+**Shii** = **System Handling Interpretation Interface**
 
 **Status:** Phase 0 local complete, `/stt` live, Android 0.1 debug APK built. Cloudflare tunnel hostname `shii.example.com` is live in tunnel-only mode.
 

@@ -5,7 +5,7 @@
 **Owner:** Licia  
 **Server:** Toshiba Portege Z30-C — i7-6600U, 16 GB RAM, 2C/4T, Linux, Hermes gateway active  
 **Phone:** Infinix GT 30 Pro (X6873), Android 16 / XOS, 8 GB RAM, 256 GB storage  
-**Name:** Project Shii — *System Handling Intelligence Interface*  
+**Name:** Project Shii — *System Handling Interpretation Interface*  
 **Wake word:** “Hello Shii” (later also test “Hi Shii” and “Halo Shii”)
 
 ---

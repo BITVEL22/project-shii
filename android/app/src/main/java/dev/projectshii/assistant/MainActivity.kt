@@ -263,7 +263,7 @@ private fun ShiiScreen(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "System Handling Intelligence Interface",
+                        text = "System Handling Interpretation Interface",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                     )
