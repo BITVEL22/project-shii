@@ -202,7 +202,13 @@ class EyeOverlayService : Service() {
             closeMenu()
             return
         }
-        if (panelView != null) closePanel()
+        // If the keyboard panel is open, a tap on the eye only closes that panel.
+        // Creating a new ComposeView while the focused IME panel is being removed
+        // can crash some OEM window managers (observed on XOS/Android 16).
+        if (panelView != null) {
+            closePanel()
+            return
+        }
         try {
             showMenu()
         } catch (error: Throwable) {
@@ -395,22 +401,41 @@ class EyeOverlayService : Service() {
     }
 
     private fun closePanel() {
-        hideKeyboard()
-        panelView?.let { view -> windowManager?.removeView(view) }
+        val view = panelView
         panelView = null
         panelParams = null
+        panelInputSettled()
+        if (view != null) {
+            try {
+                view.clearFocus()
+                hideKeyboard(view)
+                windowManager?.removeView(view)
+            } catch (error: RuntimeException) {
+                Log.w(TAG, "panel already detached", error)
+            }
+        }
+        tts.stop()
+    }
+
+    private fun panelInputSettled() {
         ui.panelOpen = false
         ui.busy = false
         ui.recording = false
         busy = false
         recording = false
-        tts.stop()
     }
 
     private fun hideKeyboard() {
-        val token = panelView?.windowToken ?: return
-        val imm = getSystemService(InputMethodManager::class.java)
-        imm?.hideSoftInputFromWindow(token, 0)
+        panelView?.let { hideKeyboard(it) }
+    }
+
+    private fun hideKeyboard(view: View) {
+        try {
+            val token = view.windowToken ?: return
+            val imm = getSystemService(InputMethodManager::class.java)
+            imm?.hideSoftInputFromWindow(token, 0)
+        } catch (_: RuntimeException) {
+        }
     }
 
     private fun setProgress(value: Int) {

@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -107,7 +108,13 @@ private fun ShiiScreen(
     overlayAllowed: Boolean
 ) {
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
+    val versionName = remember {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull() ?: "0.3.2"
+    }
 
     var token by remember { mutableStateOf(store.deviceToken) }
     var serverInput by remember { mutableStateOf(store.serverUrl) }
@@ -116,6 +123,7 @@ private fun ShiiScreen(
     var agentInfo by remember { mutableStateOf("") }
     var overlayOpacity by remember { mutableFloatStateOf(store.overlayOpacity) }
     var showSettings by remember { mutableStateOf(store.deviceToken.isBlank()) }
+    var showAbout by remember { mutableStateOf(false) }
     val inputState = rememberTextFieldState()
     var busy by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
@@ -426,6 +434,13 @@ private fun ShiiScreen(
                         style = MiuixTheme.textStyles.footnote2,
                         color = MiuixTheme.colorScheme.onBackgroundVariant
                     )
+                    TextButton(
+                        text = "Tentang developer",
+                        onClick = {
+                            showSettings = false
+                            showAbout = true
+                        }
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End
@@ -460,6 +475,60 @@ private fun ShiiScreen(
                             colors = ButtonDefaults.buttonColorsPrimary()
                         ) {
                             Text("Simpan")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAbout) {
+        Dialog(onDismissRequest = { showAbout = false }) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                cornerRadius = 24.dp,
+                insideMargin = PaddingValues(20.dp),
+                colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.surface)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Tentang Shii",
+                        style = MiuixTheme.textStyles.title2,
+                        color = MiuixTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "System Handling Interpretation Interface",
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        text = "Versi $versionName",
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onBackgroundVariant
+                    )
+                    Text(
+                        text = "Dikembangkan oleh BITVEL22",
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        text = "github.com/BITVEL22 · github.com/BITVEL22/project-shii",
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onBackgroundVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(text = "Tutup", onClick = { showAbout = false })
+                        Spacer(Modifier.width(8.dp))
+                        Button(
+                            onClick = { uriHandler.openUri("https://github.com/BITVEL22") },
+                            colors = ButtonDefaults.buttonColorsPrimary()
+                        ) {
+                            Text("Buka GitHub")
                         }
                     }
                 }
