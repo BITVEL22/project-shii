@@ -37,7 +37,13 @@ class ShiiApi(private val store: SettingsStore) {
         .writeTimeout(60, TimeUnit.SECONDS)
         .build()
 
-    private fun url(path: String): String = store.serverUrl.trimEnd('/') + path
+    private fun url(path: String): String {
+        val base = store.serverUrl.trimEnd('/')
+        if (base.isBlank() || base.contains("shii.example.com", ignoreCase = true)) {
+            throw IOException("Server URL belum diatur. Buka Pengaturan dan isi URL server.")
+        }
+        return base + path
+    }
 
     private fun authHeader(): String = "Bearer ${store.deviceToken}"
 

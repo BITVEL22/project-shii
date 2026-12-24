@@ -27,6 +27,12 @@ class SettingsStore(context: Context) {
             return created
         }
 
+    val isPlaceholderUrl: Boolean
+        get() = serverUrl.isBlank() || serverUrl.contains("shii.example.com", ignoreCase = true)
+
+    val isConfigured: Boolean
+        get() = deviceToken.isNotBlank() && !isPlaceholderUrl
+
     fun newSession() {
         prefs.edit().putString("session_id", UUID.randomUUID().toString()).apply()
     }

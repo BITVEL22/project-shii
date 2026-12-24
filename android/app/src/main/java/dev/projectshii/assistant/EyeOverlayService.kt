@@ -386,7 +386,7 @@ class EyeOverlayService : Service() {
         }
         ui.draft = ""
         ui.reply = ""
-        ui.status = if (store.deviceToken.isBlank()) "Atur token di aplikasi Shii dulu" else "Siap membantu"
+        ui.status = if (!store.isConfigured) "Atur Server URL dan token di aplikasi Shii dulu" else "Siap membantu"
         ui.panelOpen = true
         ui.opacity = store.overlayOpacity
         try {
@@ -460,8 +460,8 @@ class EyeOverlayService : Service() {
     private fun sendFromPanel() {
         val text = ui.draft.trim()
         if (text.isBlank() || busy) return
-        if (store.deviceToken.isBlank()) {
-            ui.status = "Atur token di aplikasi Shii dulu"
+        if (!store.isConfigured) {
+            ui.status = "Atur Server URL dan token di aplikasi Shii dulu"
             return
         }
         ui.draft = ""

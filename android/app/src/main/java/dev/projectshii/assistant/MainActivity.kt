@@ -117,25 +117,26 @@ private fun ShiiScreen(
     }
 
     var token by remember { mutableStateOf(store.deviceToken) }
-    var serverInput by remember { mutableStateOf(store.serverUrl) }
+    var serverInput by remember { mutableStateOf(if (store.isPlaceholderUrl) "" else store.serverUrl) }
     var tokenInput by remember { mutableStateOf(store.deviceToken) }
     var agentInput by remember { mutableStateOf("shii") }
     var agentInfo by remember { mutableStateOf("") }
     var overlayOpacity by remember { mutableFloatStateOf(store.overlayOpacity) }
-    var showSettings by remember { mutableStateOf(store.deviceToken.isBlank()) }
+    var showSettings by remember { mutableStateOf(!store.isConfigured) }
     var showAbout by remember { mutableStateOf(false) }
+    var settingsError by remember { mutableStateOf("") }
     val inputState = rememberTextFieldState()
     var busy by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
     var overlayStarted by remember { mutableStateOf(false) }
     var status by remember {
-        mutableStateOf(if (store.deviceToken.isBlank()) "Token belum diatur" else "Siap")
+        mutableStateOf(if (!store.isConfigured) "Atur Server URL & token" else "Siap")
     }
     var lastLanguage by remember { mutableStateOf("en") }
     val messages = remember { mutableStateListOf<ChatMessage>() }
 
     LaunchedEffect(showSettings, token) {
-        if (showSettings && token.isNotBlank()) {
+        if (showSettings && token.isNotBlank() && !store.isPlaceholderUrl) {
             try {
                 val cfg = api.getConfig()
                 agentInput = cfg.profile
@@ -180,8 +181,8 @@ private fun ShiiScreen(
     fun askShii(text: String) {
         val clean = text.trim()
         if (busy || clean.isBlank()) return
-        if (token.isBlank()) {
-            status = "Atur token dulu"
+        if (!store.isConfigured) {
+            status = "Atur Server URL & token"
             showSettings = true
             return
         }
@@ -242,6 +243,11 @@ private fun ShiiScreen(
     }
 
     fun openOverlay() {
+        if (!store.isConfigured) {
+            status = "Atur Server URL & token dulu"
+            showSettings = true
+            return
+        }
         if (!overlayAllowed) {
             context.startActivity(
                 Intent(
@@ -434,6 +440,13 @@ private fun ShiiScreen(
                         style = MiuixTheme.textStyles.footnote2,
                         color = MiuixTheme.colorScheme.onBackgroundVariant
                     )
+                    if (settingsError.isNotBlank()) {
+                        Text(
+                            text = settingsError,
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = MiuixTheme.colorScheme.error
+                        )
+                    }
                     TextButton(
                         text = "Tentang developer",
                         onClick = {
@@ -454,20 +467,31 @@ private fun ShiiScreen(
                         Spacer(Modifier.width(8.dp))
                         Button(
                             onClick = {
-                                store.serverUrl = serverInput
-                                store.deviceToken = tokenInput
-                                token = store.deviceToken
-                                showSettings = false
-                                status = if (token.isBlank()) "Token belum diatur" else "Siap"
-                                if (token.isNotBlank() && agentInput.isNotBlank()) {
-                                    scope.launch {
-                                        try {
-                                            val cfg = api.switchAgent(agentInput.trim())
-                                            agentInput = cfg.profile
-                                            agentInfo = "${cfg.provider ?: "-"} · ${cfg.model ?: "-"}"
-                                            status = "Agent: ${cfg.profile} · ${cfg.provider ?: "-"}"
-                                        } catch (error: Exception) {
-                                            status = "Gagal ganti agent: ${error.message}"
+                                val newServer = serverInput.trim().trimEnd('/')
+                                val newToken = tokenInput.trim()
+                                val validUrl = (newServer.startsWith("http://") || newServer.startsWith("https://")) &&
+                                    !newServer.contains("shii.example.com", ignoreCase = true)
+                                if (!validUrl) {
+                                    settingsError = "Server URL belum valid. Isi alamat server nyata, bukan shii.example.com."
+                                } else if (newToken.isBlank()) {
+                                    settingsError = "Device token wajib diisi."
+                                } else {
+                                    settingsError = ""
+                                    store.serverUrl = newServer
+                                    store.deviceToken = newToken
+                                    token = store.deviceToken
+                                    showSettings = false
+                                    status = "Siap"
+                                    if (agentInput.isNotBlank()) {
+                                        scope.launch {
+                                            try {
+                                                val cfg = api.switchAgent(agentInput.trim())
+                                                agentInput = cfg.profile
+                                                agentInfo = "${cfg.provider ?: "-"} · ${cfg.model ?: "-"}"
+                                                status = "Agent: ${cfg.profile} · ${cfg.provider ?: "-"}"
+                                            } catch (error: Exception) {
+                                                status = "Gagal ganti agent: ${error.message}"
+                                            }
                                         }
                                     }
                                 }

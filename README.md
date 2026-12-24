@@ -2,7 +2,7 @@
 
 **Shii** = **System Handling Interpretation Interface**
 
-**Status:** Android **0.3.3** + server **0.3.1**. Miuix floating menu/panel, opacity control, drag-down menu dismiss, server-side Piper TTS with voice picker, admin web UI, and Debian installer.
+**Status:** Android **0.3.4** + server **0.3.1**. Miuix floating menu/panel, opacity control, drag-down menu dismiss, server-side Piper TTS with voice picker, admin web UI, and Debian installer.
 
 ## What is running
 
@@ -94,13 +94,13 @@ After install: open the admin UI, copy the device token (or reset it), and enter
 
 Current recommendation: **keep one monorepo for now**. Server and Android are versioned together, share the protocol, and the installer is small. Split the server into its own repo later if the server needs public releases/independent update cadence. The client README can then link to the server repo's installer.
 
-## Android app 0.3.3
+## Android app 0.3.4
 
-Fixes in 0.3.3:
+Fixes in 0.3.4:
 
 - Tapping the eye while the keyboard panel is open now closes the panel safely instead of removing the focused ComposeView and immediately opening a new overlay (the XOS/Android 16 force-close path).
 - Added **Pengaturan → Tentang developer** with version, **BITVEL22**, GitHub profile link, and repository link.
-- Default server URL in the public source is the placeholder `https://shii.example.com`; configure the real deployment URL in Settings.
+- Default server URL in the public source is the placeholder `https://shii.example.com`; the app now detects that placeholder, opens Settings, rejects placeholder URLs, and reports “Server URL belum diatur” instead of a raw DNS error. Configure the real deployment URL in Settings.
 
 Features:
 
@@ -124,7 +124,7 @@ Features:
 - Text chat, voice recording → STT, server TTS reply with Android TTS fallback.
 - No root required.
 
-Known limits of 0.3.3:
+Known limits of 0.3.4:
 
 - Floating Miuix UI has been compiled and APK-built, but not yet tested on the physical phone. Please report if the overlay panel/IME behaves differently on XOS 16.
 - Progress is stage progress (record → STT → chat → done); per-action task progress (YouTube steps) arrives with the action engine.
@@ -146,7 +146,7 @@ Output: `android/app/build/outputs/apk/debug/app-debug.apk`
 Install:
 
 ```bash
-adb install -r dist/shii-0.3.3-debug.apk
+adb install -r dist/shii-0.3.4-debug.apk
 ```
 
 ## GitHub Actions
