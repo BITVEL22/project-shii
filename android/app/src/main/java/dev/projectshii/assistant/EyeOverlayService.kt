@@ -198,23 +198,27 @@ class EyeOverlayService : Service() {
     }
 
     private fun toggleMenu() {
-        if (menuView != null) {
-            closeMenu()
-            return
-        }
-        // If the keyboard panel is open, a tap on the eye only closes that panel.
-        // Creating a new ComposeView while the focused IME panel is being removed
-        // can crash some OEM window managers (observed on XOS/Android 16).
-        if (panelView != null) {
-            closePanel()
-            return
-        }
         try {
+            if (menuView != null) {
+                closeMenu()
+                return
+            }
+            // If the keyboard panel is open, a tap on the eye only closes that panel.
+            // Creating a new ComposeView while the focused IME panel is being removed
+            // can crash some OEM window managers (observed on XOS/Android 16).
+            if (panelView != null) {
+                closePanel()
+                return
+            }
             showMenu()
         } catch (error: Throwable) {
-            Log.e(TAG, "showMenu failed", error)
-            closeMenu()
-            Toast.makeText(this, "Shii menu error: ${error.message}", Toast.LENGTH_LONG).show()
+            Log.e(TAG, "toggleMenu failed", error)
+            try {
+                closeMenu()
+                closePanel()
+            } catch (_: Throwable) {
+            }
+            Toast.makeText(this, "Shii overlay error: ${error.message}", Toast.LENGTH_LONG).show()
         }
     }
 
