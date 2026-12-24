@@ -65,7 +65,6 @@ class EyeOverlayService : Service() {
     private var progress = -1
     private var menuBaseY = 0
     private var menuDragDistance = 0f
-    private var eyeDragStartY = 0
 
     private val actions = OverlayActions(
         onVoice = {
@@ -173,22 +172,13 @@ class EyeOverlayService : Service() {
             alpha = ui.opacity
             onTap = { toggleMenu() }
             onLongPress = { openApp() }
-            onDragStart = { eyeDragStartY = params.y }
             onMove = { nx, ny ->
-                val targetY = ny.coerceIn(0, maxY)
                 params.x = nx.coerceIn(0, maxX)
-                params.y = targetY
+                params.y = ny.coerceIn(0, maxY)
                 wm.updateViewLayout(this, params)
-                val armed = targetY > eyeDragStartY + dp(90)
-                setDismissArmed(armed)
             }
             onMoveEnd = {
-                if (ui.dismissArmed) {
-                    dismissEye()
-                } else {
-                    setDismissArmed(false)
-                    prefs.edit().putInt("eye_x", params.x).putInt("eye_y", params.y).apply()
-                }
+                prefs.edit().putInt("eye_x", params.x).putInt("eye_y", params.y).apply()
             }
         }
         try {

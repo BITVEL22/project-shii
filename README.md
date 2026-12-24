@@ -2,7 +2,7 @@
 
 **Shii** = **System Handling Interpretation Interface**
 
-**Status:** Android **0.3.0** + server **0.3.0**. Miuix floating menu/panel, opacity control, drag-down eye dismiss, server-side Piper TTS with voice picker, admin web UI, and Debian installer.
+**Status:** Android **0.3.1** + server **0.3.0**. Miuix floating menu/panel, opacity control, drag-down menu dismiss, server-side Piper TTS with voice picker, admin web UI, and Debian installer.
 
 ## What is running
 
@@ -87,7 +87,7 @@ After install: open the admin UI, copy the device token (or reset it), and enter
 
 Current recommendation: **keep one monorepo for now**. Server and Android are versioned together, share the protocol, and the installer is small. Split the server into its own repo later if the server needs public releases/independent update cadence. The client README can then link to the server repo's installer.
 
-## Android app 0.3.0
+## Android app 0.3.1
 
 Features:
 
@@ -104,15 +104,14 @@ Features:
   - top: **Bicara** — single-color speaking-person vector icon (monochrome Miuix tint)
   - middle: **Tutup** — X icon
   - bottom: **Ketik** — keyboard icon
-  - menu is draggable; drag down past the threshold → an **X dismiss target** appears; release to remove the eye from the screen.
-  - Dragging the eye itself downward also reveals the X target.
+  - menu is draggable; drag down past the threshold → an **X dismiss target** appears; release to remove the eye from the screen. Dragging the eye ball itself only repositions it (no accidental dismiss).
 - Miuix floating chat panel: text input, send, voice, reply, close, status.
 - Opacity setting applies live to eye, menu, panel, and dismiss target.
 - Keyboard gap fix: removed duplicate `imePadding()`; activity uses `adjustResize`; send button is centered against the input row.
 - Text chat, voice recording → STT, server TTS reply with Android TTS fallback.
 - No root required.
 
-Known limits of 0.3.0:
+Known limits of 0.3.1:
 
 - Floating Miuix UI has been compiled and APK-built, but not yet tested on the physical phone. Please report if the overlay panel/IME behaves differently on XOS 16.
 - Progress is stage progress (record → STT → chat → done); per-action task progress (YouTube steps) arrives with the action engine.
@@ -134,7 +133,7 @@ Output: `android/app/build/outputs/apk/debug/app-debug.apk`
 Install:
 
 ```bash
-adb install -r dist/shii-0.3.0-debug.apk
+adb install -r dist/shii-0.3.1-debug.apk
 ```
 
 ## GitHub Actions
