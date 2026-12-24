@@ -1,5 +1,5 @@
 [Unit]
-Description=Project Shii Gateway (public :9130 + internal :9131)
+Description=Project Shii Gateway (public :9130 + internal :9131 + admin :9132)
 After=network-online.target hermes-gateway.service
 Wants=network-online.target
 

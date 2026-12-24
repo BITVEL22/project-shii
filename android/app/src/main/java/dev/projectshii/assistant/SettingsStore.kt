@@ -4,7 +4,7 @@ import android.content.Context
 import java.util.UUID
 
 class SettingsStore(context: Context) {
-    private val prefs = context.getSharedPreferences("shii_settings", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     var serverUrl: String
         get() = prefs.getString("server_url", DEFAULT_URL)?.trim().orEmpty().ifBlank { DEFAULT_URL }
@@ -31,7 +31,15 @@ class SettingsStore(context: Context) {
         prefs.edit().putString("session_id", UUID.randomUUID().toString()).apply()
     }
 
+    var overlayOpacity: Float
+        get() = prefs.getFloat("overlay_opacity", 0.92f).coerceIn(0.25f, 1f)
+        set(value) {
+            prefs.edit().putFloat("overlay_opacity", value.coerceIn(0.25f, 1f)).apply()
+        }
+
     companion object {
+        const val PREFS_NAME = "shii_settings"
+        const val KEY_OVERLAY_OPACITY = "overlay_opacity"
         const val DEFAULT_URL = "https://shii.example.com"
         const val DEVICE_ID = "android-shii"
     }

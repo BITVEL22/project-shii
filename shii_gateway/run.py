@@ -7,7 +7,7 @@ import logging
 
 import uvicorn
 
-from .app import internal_app, public_app, settings
+from .app import admin_app, internal_app, public_app, settings
 
 
 def main() -> None:
@@ -29,11 +29,19 @@ def main() -> None:
         log_level="info",
         access_log=False,
     )
+    admin_config = uvicorn.Config(
+        admin_app,
+        host=settings.admin_host,
+        port=settings.admin_port,
+        log_level="info",
+        access_log=False,
+    )
 
     async def serve() -> None:
         public_server = uvicorn.Server(public_config)
         internal_server = uvicorn.Server(internal_config)
-        await asyncio.gather(public_server.serve(), internal_server.serve())
+        admin_server = uvicorn.Server(admin_config)
+        await asyncio.gather(public_server.serve(), internal_server.serve(), admin_server.serve())
 
     asyncio.run(serve())
 

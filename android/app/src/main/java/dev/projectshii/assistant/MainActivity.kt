@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -33,6 +32,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,7 +40,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -52,12 +51,11 @@ import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.theme.ThemeController
 
 private data class ChatMessage(val role: String, val text: String)
 
@@ -74,7 +72,7 @@ class MainActivity : ComponentActivity() {
         store = SettingsStore(this)
         api = ShiiApi(store)
         recorder = VoiceRecorder(this)
-        tts = TtsController(this)
+        tts = TtsController(this, api, store)
         setContent {
             val canOverlay by overlayAllowed
             ShiiTheme {
@@ -101,17 +99,6 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun ShiiTheme(content: @Composable () -> Unit) {
-    val controller = remember {
-        ThemeController(
-            colorSchemeMode = ColorSchemeMode.Dark,
-            keyColor = Color(0xFF6EE7F9)
-        )
-    }
-    MiuixTheme(controller = controller, content = content)
-}
-
-@Composable
 private fun ShiiScreen(
     store: SettingsStore,
     api: ShiiApi,
@@ -127,6 +114,7 @@ private fun ShiiScreen(
     var tokenInput by remember { mutableStateOf(store.deviceToken) }
     var agentInput by remember { mutableStateOf("shii") }
     var agentInfo by remember { mutableStateOf("") }
+    var overlayOpacity by remember { mutableFloatStateOf(store.overlayOpacity) }
     var showSettings by remember { mutableStateOf(store.deviceToken.isBlank()) }
     val inputState = rememberTextFieldState()
     var busy by remember { mutableStateOf(false) }
@@ -270,7 +258,6 @@ private fun ShiiScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .imePadding()
         ) {
             Row(
                 modifier = Modifier
@@ -341,7 +328,7 @@ private fun ShiiScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.Bottom
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 TextField(
                     state = inputState,
@@ -355,6 +342,7 @@ private fun ShiiScreen(
                 Button(
                     onClick = { askShii(inputState.text.toString()) },
                     enabled = !busy && token.isNotBlank(),
+                    modifier = Modifier.align(Alignment.CenterVertically),
                     colors = ButtonDefaults.buttonColorsPrimary()
                 ) {
                     Text("Kirim")
@@ -419,6 +407,19 @@ private fun ShiiScreen(
                         text = if (agentInfo.isNotBlank()) "Provider / model: $agentInfo" else "Agent menentukan provider dan model Hermes. Contoh: shii, default, random-shi.",
                         style = MiuixTheme.textStyles.footnote2,
                         color = MiuixTheme.colorScheme.onBackgroundVariant
+                    )
+                    Text(
+                        text = "Opacity floating UI: ${(overlayOpacity * 100).toInt()}%",
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onBackgroundVariant
+                    )
+                    Slider(
+                        value = overlayOpacity,
+                        onValueChange = {
+                            overlayOpacity = it
+                            store.overlayOpacity = it
+                        },
+                        valueRange = 0.25f..1f
                     )
                     Text(
                         text = "Token diambil dari SHII_DEVICE_TOKEN di server. Jangan dibagikan.",

@@ -24,6 +24,12 @@ class Settings:
     device_token: str
     internal_token: str
     phone_rpc_timeout_seconds: float
+    admin_host: str = "127.0.0.1"
+    admin_port: int = 9132
+    admin_token: str = ""
+    tts_enabled: bool = True
+    tts_voice: str = "id_ID-news_tts-medium"
+    tts_voices_dir: str = "/root/.local/share/shii/piper"
 
     @property
     def chat_url(self) -> str:
@@ -56,4 +62,10 @@ def load_settings() -> Settings:
         device_token=_required("SHII_DEVICE_TOKEN"),
         internal_token=_required("SHII_INTERNAL_TOKEN"),
         phone_rpc_timeout_seconds=float(os.environ.get("SHII_PHONE_RPC_TIMEOUT_SECONDS", "45")),
+        admin_host=os.environ.get("SHII_ADMIN_HOST", "127.0.0.1").strip(),
+        admin_port=int(os.environ.get("SHII_ADMIN_PORT", "9132")),
+        admin_token=os.environ.get("SHII_ADMIN_TOKEN", "").strip(),
+        tts_enabled=_bool("SHII_TTS_ENABLED", True),
+        tts_voice=os.environ.get("SHII_TTS_VOICE", "id_ID-news_tts-medium").strip(),
+        tts_voices_dir=os.environ.get("SHII_TTS_VOICES_DIR", "/root/.local/share/shii/piper").strip(),
     )

@@ -107,6 +107,25 @@ class ShiiApi(private val store: SettingsStore) {
         }
     }
 
+    suspend fun synthesize(text: String, language: String?): ByteArray = withContext(Dispatchers.IO) {
+        val payload = JSONObject()
+            .put("text", text)
+            .put("language", language ?: "auto")
+            .toString()
+        val request = Request.Builder()
+            .url(url("/tts"))
+            .header("Authorization", authHeader())
+            .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                val raw = response.body?.string().orEmpty()
+                throw IOException("HTTP ${response.code}: ${raw.take(300)}")
+            }
+            response.body?.bytes() ?: throw IOException("empty TTS response")
+        }
+    }
+
     suspend fun getConfig(): ConfigInfo = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url(url("/api/config"))

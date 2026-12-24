@@ -7,9 +7,13 @@ Both apps share one PhoneHub instance in this process.
 
 from __future__ import annotations
 
+import base64
+import asyncio
 import logging
 import os
+import secrets
 import uuid
+from pathlib import Path
 from typing import Any, Optional
 
 import httpx
@@ -20,18 +24,20 @@ from fastapi import (
     Header,
     HTTPException,
     Query,
+    Request,
     Response,
     UploadFile,
     WebSocket,
     WebSocketDisconnect,
 )
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from . import __version__
 from .auth import is_valid_device_token, is_valid_internal_token
 from .backend import BackendManager
-from .config import load_settings
+from .config import ROOT, load_settings
+from .envfile import set_env_var
 from .phone_hub import (
     PhoneHub,
     PhoneOfflineError,
@@ -39,11 +45,14 @@ from .phone_hub import (
     PhoneTimeoutError,
 )
 from .stt import transcribe_bytes
+from .tts import TtsManager
 
 logger = logging.getLogger("shii.gateway")
 settings = load_settings()
 hub = PhoneHub()
 backend = BackendManager()
+tts = TtsManager()
+device_token = settings.device_token
 
 public_app = FastAPI(
     title="Project Shii Gateway (public)",
@@ -54,6 +63,13 @@ public_app = FastAPI(
 )
 internal_app = FastAPI(
     title="Project Shii Gateway (internal)",
+    version=__version__,
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+)
+admin_app = FastAPI(
+    title="Project Shii Admin",
     version=__version__,
     docs_url=None,
     redoc_url=None,
@@ -80,9 +96,38 @@ class AgentSwitchRequest(BaseModel):
     profile: str = Field(min_length=1, max_length=64)
 
 
-def _require_device(authorization: Optional[str]) -> None:
-    if not is_valid_device_token(authorization, settings.device_token):
+class TtsRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+    language: str = Field(default="auto", max_length=16)
+
+
+class TtsVoiceRequest(BaseModel):
+    voice: str = Field(min_length=1, max_length=128)
+
+
+class TtsTestRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+    voice: Optional[str] = Field(default=None, max_length=128)
+
+
+def _require_device(authorization: Optional[str] = Header(default=None)) -> None:
+    if not is_valid_device_token(authorization, device_token):
         raise HTTPException(status_code=401, detail="invalid device token")
+
+
+def _require_admin(request: Request) -> None:
+    if not settings.admin_token:
+        raise HTTPException(status_code=503, detail="SHII_ADMIN_TOKEN is not configured")
+    raw = request.headers.get("authorization", "")
+    if not raw.lower().startswith("basic "):
+        raise HTTPException(status_code=401, detail="admin login required", headers={"WWW-Authenticate": 'Basic realm="Shii Admin"'})
+    try:
+        decoded = base64.b64decode(raw.split(None, 1)[1]).decode("utf-8")
+        _, supplied = decoded.split(":", 1)
+    except Exception:
+        supplied = ""
+    if not secrets.compare_digest(supplied, settings.admin_token):
+        raise HTTPException(status_code=401, detail="invalid admin token", headers={"WWW-Authenticate": 'Basic realm="Shii Admin"'})
 
 
 def _require_internal(token: Optional[str]) -> None:
@@ -242,10 +287,30 @@ async def speech_to_text(
     return {"ok": True, **result}
 
 
+@public_app.post("/tts")
+async def text_to_speech(
+    req: TtsRequest,
+    authorization: Optional[str] = Header(default=None),
+) -> Response:
+    _require_device(authorization)
+    try:
+        audio = await asyncio.to_thread(tts.synthesize, req.text)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("TTS failed")
+        raise HTTPException(status_code=503, detail=f"TTS unavailable: {exc}") from exc
+    return Response(
+        content=audio,
+        media_type="audio/wav",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
 @public_app.websocket("/ws/phone")
 async def phone_socket(websocket: WebSocket) -> None:
     auth = websocket.headers.get("authorization")
-    if not is_valid_device_token(auth, settings.device_token):
+    if not is_valid_device_token(auth, device_token):
         await websocket.close(code=4401)
         return
 
@@ -309,3 +374,81 @@ async def phone_rpc(
     except PhoneRPCError as exc:
         return JSONResponse(status_code=502, content={"ok": False, "error": str(exc), "code": "phone_error"})
     return JSONResponse(content={"ok": True, "result": result})
+
+
+# ---------------------------------------------------------------------------
+# Admin web UI (bind to loopback or Tailscale; never route through Cloudflare)
+# ---------------------------------------------------------------------------
+
+
+@admin_app.get("/", response_class=HTMLResponse)
+async def admin_index(request: Request) -> HTMLResponse:
+    _require_admin(request)
+    html = (Path(__file__).with_name("admin_ui.html")).read_text(encoding="utf-8")
+    return HTMLResponse(content=html)
+
+
+@admin_app.get("/api/status")
+async def admin_status(request: Request) -> dict[str, Any]:
+    _require_admin(request)
+    current = backend.current()
+    return {
+        "ok": True,
+        "version": __version__,
+        "profile": current.profile,
+        "model": current.model,
+        "provider": current.provider,
+        "provider_name": current.provider,
+        "model_alias": current.model_alias,
+        "stt_model": os.environ.get("SHII_STT_MODEL", "small"),
+        "device_token": device_token,
+        "phone_connected": len(hub.connected_devices()),
+        "profiles": backend.profiles(),
+        "tts": tts.snapshot(),
+    }
+
+
+@admin_app.post("/api/device-token/reset")
+async def admin_reset_device_token(request: Request) -> dict[str, Any]:
+    _require_admin(request)
+    global device_token
+    new_token = secrets.token_urlsafe(32)
+    device_token = new_token
+    set_env_var(ROOT / ".env", "SHII_DEVICE_TOKEN", new_token)
+    logger.info("Device token rotated via admin UI")
+    return {"ok": True, "device_token": new_token}
+
+
+@admin_app.post("/api/agent")
+async def admin_switch_agent(req: AgentSwitchRequest, request: Request) -> dict[str, Any]:
+    _require_admin(request)
+    try:
+        snapshot = await backend.switch(req.profile)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"agent switch failed: {exc}") from exc
+    return {"ok": True, **snapshot}
+
+
+@admin_app.post("/api/tts/voice")
+async def admin_set_tts_voice(req: TtsVoiceRequest, request: Request) -> dict[str, Any]:
+    _require_admin(request)
+    try:
+        voice = tts.set_voice(req.voice)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"ok": True, "voice": voice, "tts": tts.snapshot()}
+
+
+@admin_app.post("/api/tts/test")
+async def admin_test_tts(req: TtsTestRequest, request: Request) -> Response:
+    _require_admin(request)
+    try:
+        audio = await asyncio.to_thread(tts.synthesize, req.text, req.voice)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("Admin TTS test failed")
+        raise HTTPException(status_code=503, detail=f"TTS unavailable: {exc}") from exc
+    return Response(content=audio, media_type="audio/wav", headers={"Cache-Control": "no-store"})

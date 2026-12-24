@@ -7,35 +7,27 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
-import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
-import android.text.InputType
 import android.util.Log
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
-import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import android.widget.Button
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -48,34 +40,71 @@ import kotlin.math.hypot
 
 class EyeOverlayService : Service() {
     private var eyeView: EyeView? = null
+    private var eyeParams: WindowManager.LayoutParams? = null
+    private var menuView: View? = null
+    private var menuParams: WindowManager.LayoutParams? = null
     private var panelView: View? = null
+    private var panelParams: WindowManager.LayoutParams? = null
+    private var dismissView: View? = null
+    private var dismissParams: WindowManager.LayoutParams? = null
     private var windowManager: WindowManager? = null
 
     private lateinit var store: SettingsStore
     private lateinit var api: ShiiApi
     private lateinit var recorder: VoiceRecorder
     private lateinit var tts: TtsController
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    private var panelInput: EditText? = null
-    private var panelStatus: TextView? = null
-    private var panelReply: TextView? = null
-    private var panelSend: Button? = null
-    private var panelVoice: Button? = null
+    private val overlayOwner = OverlayLifecycleOwner()
+    private val ui = OverlayUiState()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val mainHandler = Handler(Looper.getMainLooper())
+
     private var busy = false
     private var recording = false
     private var lastLanguage = "en"
     private var progress = -1
-    private val mainHandler = Handler(Looper.getMainLooper())
+    private var menuBaseY = 0
+    private var menuDragDistance = 0f
+    private var eyeDragStartY = 0
+
+    private val actions = OverlayActions(
+        onVoice = {
+            closeMenu()
+            showPanel(startVoice = true)
+        },
+        onCloseMenu = { closeMenu() },
+        onKeyboard = {
+            closeMenu()
+            showPanel(requestKeyboard = true)
+        },
+        onMenuDragBy = { dy -> dragMenuBy(dy) },
+        onMenuDragEnd = { endMenuDrag() },
+        onPanelClose = { closePanel() },
+        onPanelSend = { sendFromPanel() },
+        onPanelVoice = { toggleRecordingFromPanel() },
+        onDraftChange = { ui.draft = it }
+    )
+
+    private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == SettingsStore.KEY_OVERLAY_OPACITY) {
+            mainHandler.post {
+                ui.opacity = store.overlayOpacity
+                eyeView?.alpha = ui.opacity
+            }
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
         store = SettingsStore(this)
         api = ShiiApi(store)
         recorder = VoiceRecorder(this)
-        tts = TtsController(this)
+        tts = TtsController(this, api, store)
+        ui.opacity = store.overlayOpacity
         createChannel()
         windowManager = getSystemService(WindowManager::class.java)
+        getSharedPreferences(SettingsStore.PREFS_NAME, MODE_PRIVATE)
+            .registerOnSharedPreferenceChangeListener(prefsListener)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -116,7 +145,7 @@ class EyeOverlayService : Service() {
         val wm = windowManager ?: return
         val size = dp(56)
         val metrics = resources.displayMetrics
-        val prefs = getSharedPreferences("shii_overlay", MODE_PRIVATE)
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         val maxX = (metrics.widthPixels - size).coerceAtLeast(0)
         val maxY = (metrics.heightPixels - size).coerceAtLeast(0)
         val defaultX = (metrics.widthPixels - size - dp(12)).coerceAtLeast(0)
@@ -135,26 +164,38 @@ class EyeOverlayService : Service() {
             this.x = x
             this.y = y
         }
+        eyeParams = params
 
         val view = EyeView(this).apply {
             anchorX = x
             anchorY = y
             this.progress = this@EyeOverlayService.progress
-            onTap = { togglePanel() }
+            alpha = ui.opacity
+            onTap = { toggleMenu() }
             onLongPress = { openApp() }
+            onDragStart = { eyeDragStartY = params.y }
             onMove = { nx, ny ->
+                val targetY = ny.coerceIn(0, maxY)
                 params.x = nx.coerceIn(0, maxX)
-                params.y = ny.coerceIn(0, maxY)
+                params.y = targetY
                 wm.updateViewLayout(this, params)
+                val armed = targetY > eyeDragStartY + dp(90)
+                setDismissArmed(armed)
             }
             onMoveEnd = {
-                prefs.edit().putInt("eye_x", params.x).putInt("eye_y", params.y).apply()
+                if (ui.dismissArmed) {
+                    dismissEye()
+                } else {
+                    setDismissArmed(false)
+                    prefs.edit().putInt("eye_x", params.x).putInt("eye_y", params.y).apply()
+                }
             }
         }
         try {
             wm.addView(view, params)
             eyeView = view
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            Log.e(TAG, "showEye failed", error)
             eyeView = null
         }
     }
@@ -166,140 +207,165 @@ class EyeOverlayService : Service() {
         )
     }
 
-    private fun togglePanel() {
-        if (panelView != null) {
-            closePanel()
+    private fun toggleMenu() {
+        if (menuView != null) {
+            closeMenu()
             return
         }
+        if (panelView != null) closePanel()
         try {
-            showPanel()
+            showMenu()
         } catch (error: Throwable) {
-            Log.e(TAG, "showPanel failed", error)
-            closePanel()
-            Toast.makeText(this, "Shii overlay error: ${error.message}", Toast.LENGTH_LONG).show()
+            Log.e(TAG, "showMenu failed", error)
+            closeMenu()
+            Toast.makeText(this, "Shii menu error: ${error.message}", Toast.LENGTH_LONG).show()
         }
     }
 
-    private fun showPanel() {
-        if (panelView != null) return
+    private fun showMenu() {
+        if (menuView != null) return
+        if (!Settings.canDrawOverlays(this)) return
+        val wm = windowManager ?: return
+        val eye = eyeParams ?: return
+        val buttonSize = dp(52)
+        val menuWidth = buttonSize + dp(12)
+        val menuHeight = buttonSize * 3 + dp(8) * 2 + dp(12)
+        val metrics = resources.displayMetrics
+        val margin = dp(12)
+        val gap = dp(8)
+
+        val canOpenAbove = eye.y - menuHeight - gap >= dp(32)
+        val menuX = eye.x.coerceIn(margin, (metrics.widthPixels - menuWidth - margin).coerceAtLeast(margin))
+        val menuY = if (canOpenAbove) {
+            (eye.y - menuHeight - gap).coerceAtLeast(dp(24))
+        } else {
+            (eye.y + dp(56) + gap).coerceAtMost((metrics.heightPixels - menuHeight - margin).coerceAtLeast(dp(24)))
+        }
+        menuBaseY = menuY
+        menuDragDistance = 0f
+
+        val params = WindowManager.LayoutParams(
+            menuWidth,
+            menuHeight,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = menuX
+            y = menuY
+        }
+
+        val view = createOverlayComposeView(this, overlayOwner) {
+            FloatingMenu(
+                ui = ui,
+                actions = actions,
+                slideFromBottom = !canOpenAbove
+            )
+        }
+        try {
+            wm.addView(view, params)
+            menuView = view
+            menuParams = params
+            ui.menuOpen = true
+        } catch (error: Exception) {
+            Log.e(TAG, "menu addView failed", error)
+            menuView = null
+            menuParams = null
+        }
+    }
+
+    private fun closeMenu() {
+        menuView?.let { view -> windowManager?.removeView(view) }
+        menuView = null
+        menuParams = null
+        ui.menuOpen = false
+        menuDragDistance = 0f
+        setDismissArmed(false)
+    }
+
+    private fun dragMenuBy(dy: Float) {
+        val params = menuParams ?: return
+        val wm = windowManager ?: return
+        params.y += dy.toInt()
+        wm.updateViewLayout(menuView, params)
+        menuDragDistance += dy
+        setDismissArmed(menuDragDistance > dp(64))
+    }
+
+    private fun endMenuDrag() {
+        if (ui.dismissArmed) {
+            dismissEye()
+            return
+        }
+        menuDragDistance = 0f
+        setDismissArmed(false)
+        val params = menuParams ?: return
+        val view = menuView ?: return
+        params.y = menuBaseY
+        windowManager?.updateViewLayout(view, params)
+    }
+
+    private fun setDismissArmed(armed: Boolean) {
+        if (ui.dismissArmed == armed) return
+        ui.dismissArmed = armed
+        if (armed) showDismissTarget() else hideDismissTarget()
+    }
+
+    private fun showDismissTarget() {
+        if (dismissView != null) return
+        val wm = windowManager ?: return
+        val size = dp(64)
+        val params = WindowManager.LayoutParams(
+            size,
+            size,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            y = dp(88)
+        }
+        val view = createOverlayComposeView(this, overlayOwner) {
+            DismissTarget(ui)
+        }
+        try {
+            wm.addView(view, params)
+            dismissView = view
+            dismissParams = params
+        } catch (error: Exception) {
+            Log.e(TAG, "dismiss target failed", error)
+            dismissView = null
+            dismissParams = null
+        }
+    }
+
+    private fun hideDismissTarget() {
+        dismissView?.let { view -> windowManager?.removeView(view) }
+        dismissView = null
+        dismissParams = null
+    }
+
+    private fun dismissEye() {
+        closeMenu()
+        closePanel()
+        hideDismissTarget()
+        eyeView?.let { view -> windowManager?.removeView(view) }
+        eyeView = null
+        stopSelf()
+    }
+
+    private fun showPanel(requestKeyboard: Boolean = false, startVoice: Boolean = false) {
+        if (panelView != null) {
+            if (requestKeyboard) ui.keyboardTick++
+            if (startVoice) toggleRecordingFromPanel()
+            return
+        }
         if (!Settings.canDrawOverlays(this)) return
         val wm = windowManager ?: return
         val width = minOf(resources.displayMetrics.widthPixels - dp(24), dp(460)).coerceAtLeast(dp(280))
-
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                setColor(Color.parseColor("#121A2E"))
-                cornerRadius = dp(24).toFloat()
-                setStroke(dp(1), Color.parseColor("#334155"))
-            }
-            isFocusableInTouchMode = true
-            setOnKeyListener { _, keyCode, event ->
-                if (keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
-                    closePanel()
-                    true
-                } else {
-                    false
-                }
-            }
-        }
-
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val title = TextView(this).apply {
-            text = "Shii"
-            textSize = 22f
-            setTextColor(Color.parseColor("#6EE7F9"))
-            typeface = Typeface.DEFAULT_BOLD
-        }
-        header.addView(title, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        val close = TextView(this).apply {
-            text = "Tutup"
-            textSize = 12f
-            setTextColor(Color.parseColor("#CBD5E1"))
-            setPadding(dp(12), dp(8), dp(4), dp(8))
-            setOnClickListener { closePanel() }
-        }
-        header.addView(close)
-        root.addView(header)
-
-        val subtitle = TextView(this).apply {
-            text = "System Handling Interpretation Interface"
-            textSize = 10f
-            setTextColor(Color.parseColor("#94A3B8"))
-        }
-        root.addView(subtitle)
-
-        val status = TextView(this).apply {
-            text = if (store.deviceToken.isBlank()) "Atur token di aplikasi Shii dulu" else "Siap membantu"
-            textSize = 12f
-            setTextColor(Color.parseColor("#94A3B8"))
-            setPadding(0, dp(8), 0, dp(6))
-        }
-        root.addView(status)
-
-        val reply = TextView(this).apply {
-            textSize = 14f
-            setTextColor(Color.parseColor("#E5E7EB"))
-            setPadding(0, 0, 0, dp(8))
-        }
-        root.addView(reply)
-
-        val input = EditText(this).apply {
-            hint = "Tanya Shii..."
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            maxLines = 3
-            textSize = 14f
-            setTextColor(Color.parseColor("#E5E7EB"))
-            setHintTextColor(Color.parseColor("#94A3B8"))
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                setColor(Color.parseColor("#0B1020"))
-                cornerRadius = dp(14).toFloat()
-                setStroke(dp(1), Color.parseColor("#6EE7F9"))
-            }
-            imeOptions = EditorInfo.IME_ACTION_SEND
-            setOnEditorActionListener { _, actionId, _ ->
-                if (actionId == EditorInfo.IME_ACTION_SEND) {
-                    sendFromPanel()
-                    true
-                } else {
-                    false
-                }
-            }
-        }
-        root.addView(input, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ))
-
-        val buttons = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(8), 0, 0)
-        }
-        val sendButton = Button(this).apply {
-            text = "Kirim"
-            isAllCaps = false
-            textSize = 14f
-            setTextColor(Color.parseColor("#0B1020"))
-            backgroundTintList = ColorStateList.valueOf(Color.parseColor("#6EE7F9"))
-            setOnClickListener { sendFromPanel() }
-        }
-        val voiceButton = Button(this).apply {
-            text = "Bicara"
-            isAllCaps = false
-            textSize = 14f
-            setOnClickListener { toggleRecordingFromPanel() }
-        }
-        buttons.addView(sendButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        buttons.addView(voiceButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        root.addView(buttons)
 
         val params = WindowManager.LayoutParams(
             width,
@@ -309,41 +375,57 @@ class EyeOverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = dp(96)
+            y = dp(72)
             softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
         }
-        wm.addView(root, params)
-        panelView = root
-        panelInput = input
-        panelStatus = status
-        panelReply = reply
-        panelSend = sendButton
-        panelVoice = voiceButton
-        updatePanelButtons()
-        root.requestFocus()
+
+        val view = createOverlayComposeView(this, overlayOwner) {
+            FloatingPanel(ui = ui, actions = actions)
+        }.apply {
+            isFocusableInTouchMode = true
+        }
+        ui.draft = ""
+        ui.reply = ""
+        ui.status = if (store.deviceToken.isBlank()) "Atur token di aplikasi Shii dulu" else "Siap membantu"
+        ui.panelOpen = true
+        ui.opacity = store.overlayOpacity
+        try {
+            wm.addView(view, params)
+            panelView = view
+            panelParams = params
+            if (requestKeyboard) ui.keyboardTick++
+            if (startVoice) toggleRecordingFromPanel()
+        } catch (error: Throwable) {
+            Log.e(TAG, "showPanel failed", error)
+            panelView = null
+            panelParams = null
+            ui.panelOpen = false
+            Toast.makeText(this, "Shii panel error: ${error.message}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun closePanel() {
-        panelInput?.let { input ->
-            val imm = getSystemService(InputMethodManager::class.java)
-            imm?.hideSoftInputFromWindow(input.windowToken, 0)
-        }
+        hideKeyboard()
         panelView?.let { view -> windowManager?.removeView(view) }
         panelView = null
-        panelInput = null
-        panelStatus = null
-        panelReply = null
-        panelSend = null
-        panelVoice = null
+        panelParams = null
+        ui.panelOpen = false
+        ui.busy = false
+        ui.recording = false
+        busy = false
+        recording = false
         tts.stop()
     }
 
-    private fun updatePanelStatus(text: String) {
-        panelStatus?.text = text
+    private fun hideKeyboard() {
+        val token = panelView?.windowToken ?: return
+        val imm = getSystemService(InputMethodManager::class.java)
+        imm?.hideSoftInputFromWindow(token, 0)
     }
 
     private fun setProgress(value: Int) {
         progress = value
+        ui.progress = value
         eyeView?.let { view ->
             view.progress = value
             view.invalidate()
@@ -356,39 +438,32 @@ class EyeOverlayService : Service() {
         mainHandler.postDelayed({ setProgress(-1) }, 1200L)
     }
 
-    private fun updatePanelButtons() {
-        panelSend?.isEnabled = !busy
-        panelVoice?.text = if (recording) "Berhenti" else "Bicara"
-        panelVoice?.isEnabled = !busy
-    }
-
     private fun sendFromPanel() {
-        val text = panelInput?.text?.toString()?.trim().orEmpty()
+        val text = ui.draft.trim()
         if (text.isBlank() || busy) return
         if (store.deviceToken.isBlank()) {
-            updatePanelStatus("Atur token di aplikasi Shii dulu")
+            ui.status = "Atur token di aplikasi Shii dulu"
             return
         }
-        panelInput?.setText("")
-        hideKeyboard()
+        ui.draft = ""
+        ui.busy = true
         busy = true
         setProgress(20)
-        panelReply?.text = ""
-        updatePanelStatus("Shii sedang berpikir...")
-        updatePanelButtons()
+        ui.reply = ""
+        ui.status = "Shii sedang berpikir..."
         scope.launch {
             try {
                 val answer = api.chat(text, store.sessionId)
-                panelReply?.text = answer
-                updatePanelStatus("Siap")
+                ui.reply = answer
+                ui.status = "Siap"
                 completeProgress()
                 tts.speak(answer, lastLanguage)
             } catch (error: Exception) {
                 setProgress(99)
-                updatePanelStatus("Gagal: ${error.message}")
+                ui.status = "Gagal: ${error.message}"
             } finally {
                 busy = false
-                updatePanelButtons()
+                ui.busy = false
             }
         }
     }
@@ -402,63 +477,57 @@ class EyeOverlayService : Service() {
         val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         if (!granted) {
-            updatePanelStatus("Beri izin mikrofon di aplikasi Shii dulu")
+            ui.status = "Beri izin mikrofon di aplikasi Shii dulu"
             return
         }
         try {
             recorder.start()
             recording = true
+            ui.recording = true
             setProgress(10)
-            updatePanelStatus("Mendengarkan...")
-            updatePanelButtons()
+            ui.status = "Mendengarkan..."
         } catch (error: Exception) {
-            updatePanelStatus("Gagal merekam: ${error.message}")
+            ui.status = "Gagal merekam: ${error.message}"
         }
     }
 
     private fun stopPanelRecording() {
         val file = recorder.stop()
         recording = false
-        updatePanelButtons()
+        ui.recording = false
         if (file == null) {
-            updatePanelStatus("Rekaman terlalu pendek")
+            ui.status = "Rekaman terlalu pendek"
             return
         }
         busy = true
+        ui.busy = true
         setProgress(35)
-        panelReply?.text = ""
-        updatePanelStatus("Mentranskripsi suara...")
-        updatePanelButtons()
+        ui.reply = ""
+        ui.status = "Mentranskripsi suara..."
         scope.launch {
             try {
                 val result = api.transcribe(file)
                 if (result.text.isBlank()) {
-                    updatePanelStatus("Suara tidak terdengar")
+                    ui.status = "Suara tidak terdengar"
                     return@launch
                 }
                 lastLanguage = result.language ?: "en"
-                panelInput?.setText(result.text)
-                panelInput?.setSelection(result.text.length)
-                updatePanelStatus("Shii sedang berpikir...")
+                ui.draft = result.text
+                ui.status = "Shii sedang berpikir..."
                 setProgress(55)
                 val answer = api.chat(result.text, store.sessionId)
-                panelReply?.text = answer
-                updatePanelStatus("Siap")
+                ui.reply = answer
+                ui.status = "Siap"
                 completeProgress()
                 tts.speak(answer, lastLanguage)
             } catch (error: Exception) {
                 setProgress(99)
-                updatePanelStatus("Gagal: ${error.message}")
+                ui.status = "Gagal: ${error.message}"
             } finally {
                 busy = false
-                updatePanelButtons()
+                ui.busy = false
             }
         }
-    }
-
-    private fun hideKeyboard() {
-        val imm = getSystemService(InputMethodManager::class.java)
-        imm?.hideSoftInputFromWindow(panelInput?.windowToken, 0)
     }
 
     private fun createChannel() {
@@ -474,13 +543,18 @@ class EyeOverlayService : Service() {
     }
 
     override fun onDestroy() {
+        getSharedPreferences(SettingsStore.PREFS_NAME, MODE_PRIVATE)
+            .unregisterOnSharedPreferenceChangeListener(prefsListener)
         scope.cancel()
         mainHandler.removeCallbacksAndMessages(null)
+        closeMenu()
         closePanel()
+        hideDismissTarget()
         eyeView?.let { view -> windowManager?.removeView(view) }
         eyeView = null
         recorder.cancel()
         tts.shutdown()
+        overlayOwner.destroy()
         super.onDestroy()
     }
 
@@ -492,6 +566,7 @@ class EyeOverlayService : Service() {
         private const val TAG = "ShiiOverlay"
         private const val CHANNEL_ID = "shii_overlay"
         private const val NOTIFICATION_ID = 1001
+        private const val PREFS_NAME = "shii_overlay"
     }
 }
 
@@ -500,6 +575,7 @@ private class EyeView(context: Context) : View(context) {
     var onLongPress: (() -> Unit)? = null
     var onMove: ((Int, Int) -> Unit)? = null
     var onMoveEnd: (() -> Unit)? = null
+    var onDragStart: (() -> Unit)? = null
     var anchorX: Int = 0
     var anchorY: Int = 0
     var progress: Int = -1
@@ -513,7 +589,7 @@ private class EyeView(context: Context) : View(context) {
     private var downAt = 0L
 
     private val background = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(190, 11, 16, 32)
+        color = Color.argb(190, 18, 26, 46)
     }
     private val eyePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#6EE7F9")
@@ -562,6 +638,7 @@ private class EyeView(context: Context) : View(context) {
                 val dy = event.rawY - downRawY
                 if (!moved && hypot(dx.toDouble(), dy.toDouble()) > touchSlop) {
                     moved = true
+                    onDragStart?.invoke()
                 }
                 if (moved) {
                     anchorX = (startX + dx).toInt()
@@ -574,9 +651,7 @@ private class EyeView(context: Context) : View(context) {
             MotionEvent.ACTION_UP -> {
                 if (!moved) {
                     val duration = System.currentTimeMillis() - downAt
-                    if (duration >= 600L) {
-                        onLongPress?.invoke()
-                    } else {
+                    if (duration >= 600L) onLongPress?.invoke() else {
                         performClick()
                         onTap?.invoke()
                     }
@@ -586,7 +661,10 @@ private class EyeView(context: Context) : View(context) {
                 return true
             }
 
-            MotionEvent.ACTION_CANCEL -> return true
+            MotionEvent.ACTION_CANCEL -> {
+                if (moved) onMoveEnd?.invoke()
+                return true
+            }
         }
         return super.onTouchEvent(event)
     }

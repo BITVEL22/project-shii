@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shii Admin</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0b1020;
+    --surface: #121a2e;
+    --surface-2: #1a2440;
+    --text: #e5e7eb;
+    --muted: #94a3b8;
+    --primary: #6ee7f9;
+    --on-primary: #07131c;
+    --border: #2c3a57;
+    --danger: #f87171;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: radial-gradient(circle at top right, #15203a 0, var(--bg) 55%);
+    color: var(--text);
+    font: 15px/1.5 "Inter", "Segoe UI", system-ui, sans-serif;
+    min-height: 100vh;
+  }
+  main { max-width: 900px; margin: 0 auto; padding: 28px 18px 64px; }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 24px; }
+  .logo {
+    width: 48px; height: 48px; border-radius: 50%;
+    display: grid; place-items: center;
+    background: var(--surface); border: 1px solid var(--border);
+    color: var(--primary); font-size: 24px;
+  }
+  h1 { font-size: 24px; margin: 0; color: var(--primary); letter-spacing: .2px; }
+  .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+  .card {
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    border: 1px solid var(--border); border-radius: 22px;
+    padding: 18px; backdrop-filter: blur(12px);
+  }
+  .card h2 { font-size: 15px; margin: 0 0 12px; color: var(--primary); }
+  .stat { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 14px; }
+  .stat .k { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .8px; }
+  .stat .v { margin-top: 5px; font-weight: 600; word-break: break-word; }
+  .section { margin-top: 14px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  code.token {
+    display: block; flex: 1; min-width: 220px; padding: 12px 14px;
+    background: #070c18; border: 1px solid var(--border); border-radius: 14px;
+    color: var(--primary); overflow-wrap: anywhere; font-size: 13px;
+  }
+  button, select, input[type="text"] {
+    font: inherit; color: var(--text); background: var(--surface-2);
+    border: 1px solid var(--border); border-radius: 14px; padding: 10px 14px;
+  }
+  button { cursor: pointer; transition: transform .08s ease, filter .15s ease; }
+  button:active { transform: scale(.97); }
+  button.primary { background: var(--primary); color: var(--on-primary); border-color: transparent; font-weight: 700; }
+  button.danger { color: var(--danger); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  label { display: block; color: var(--muted); font-size: 12px; margin: 12px 0 5px; }
+  select, input[type="text"] { width: 100%; }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 10px; }
+  .pill { display: inline-block; padding: 4px 10px; border-radius: 999px; background: #0d2b2f; color: var(--primary); font-size: 12px; }
+  audio { width: 100%; margin-top: 12px; }
+  .toast {
+    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+    background: var(--surface-2); border: 1px solid var(--primary); color: var(--text);
+    padding: 11px 18px; border-radius: 999px; opacity: 0; pointer-events: none;
+    transition: opacity .2s ease; z-index: 10;
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="logo">◉</div>
+    <div>
+      <h1>Shii Server</h1>
+      <div class="sub">System Handling Interpretation Interface · admin panel</div>
+    </div>
+  </header>
+
+  <div class="grid" id="stats">
+    <div class="stat"><div class="k">Gateway</div><div class="v" id="stat-version">…</div></div>
+    <div class="stat"><div class="k">Agent</div><div class="v" id="stat-profile">…</div></div>
+    <div class="stat"><div class="k">Provider / model</div><div class="v" id="stat-model">…</div></div>
+    <div class="stat"><div class="k">STT</div><div class="v" id="stat-stt">…</div></div>
+    <div class="stat"><div class="k">Phone</div><div class="v" id="stat-phone">…</div></div>
+    <div class="stat"><div class="k">TTS</div><div class="v" id="stat-tts">…</div></div>
+  </div>
+
+  <div class="card section">
+    <h2>Device token</h2>
+    <div class="row">
+      <code class="token" id="device-token">…</code>
+      <button id="copy-token">Copy</button>
+      <button class="danger" id="reset-token">Reset</button>
+    </div>
+    <div class="hint">Token ini dimasukkan di aplikasi Android → Pengaturan → Device Token. Reset akan memutus token lama; perbarui aplikasi setelah reset.</div>
+  </div>
+
+  <div class="card section">
+    <h2>Agent</h2>
+    <div class="row">
+      <select id="agent-select" style="flex:1;min-width:200px"></select>
+      <button class="primary" id="save-agent">Ganti agent</button>
+      <span class="pill" id="agent-current"></span>
+    </div>
+    <div class="hint">Provider dan model mengikuti profil Hermes yang dipilih.</div>
+  </div>
+
+  <div class="card section">
+    <h2>Model suara / TTS</h2>
+    <div class="row">
+      <select id="voice-select" style="flex:1;min-width:220px"></select>
+      <button class="primary" id="save-voice">Simpan suara</button>
+    </div>
+    <label for="tts-text">Tes suara</label>
+    <div class="row">
+      <input type="text" id="tts-text" value="Halo, saya Shii. Ada yang bisa saya bantu?" style="flex:1;min-width:220px">
+      <button id="test-voice">Putar tes</button>
+    </div>
+    <audio id="tts-audio" controls></audio>
+    <div class="hint">Suara dibuat lokal di server memakai Piper. Pilihan ini juga dipakai aplikasi Android saat menjawab.</div>
+  </div>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let toastTimer;
+function toast(message, ms = 2600) {
+  const el = $('toast');
+  el.textContent = message;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), ms);
+}
+async function api(path, options = {}) {
+  const res = await fetch(path, {
+    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+    ...options
+  });
+  if (!res.ok) {
+    let detail = await res.text();
+    try { detail = JSON.parse(detail).detail || detail; } catch (_) {}
+    throw new Error(`${res.status}: ${detail}`);
+  }
+  const type = res.headers.get('content-type') || '';
+  return type.includes('application/json') ? res.json() : res;
+}
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('Tersalin ke clipboard');
+  } catch (_) {
+    const ta = document.createElement('textarea');
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    document.execCommand('copy'); ta.remove();
+    toast('Tersalin');
+  }
+}
+let currentStatus = null;
+
+async function refresh() {
+  try {
+    const s = await api('/api/status');
+    currentStatus = s;
+    $('stat-version').textContent = s.version || '-';
+    $('stat-profile').textContent = s.profile || '-';
+    $('stat-model').textContent = `${s.provider || '-'} · ${s.model || '-'}`;
+    $('stat-stt').textContent = s.stt_model || '-';
+    $('stat-phone').textContent = s.phone_connected ? `${s.phone_connected} terhubung` : 'tidak ada';
+    $('stat-tts').textContent = s.tts && s.tts.enabled ? (s.tts.voice || 'aktif') : 'nonaktif';
+    $('device-token').textContent = s.device_token || '-';
+    $('agent-current').textContent = s.profile || '-';
+    const agentSelect = $('agent-select');
+    const profiles = s.profiles || [];
+    if (agentSelect.dataset.for !== profiles.map(p => p.profile).join(',')) {
+      agentSelect.innerHTML = '';
+      for (const p of profiles) {
+        const opt = document.createElement('option');
+        opt.value = p.profile;
+        opt.textContent = `${p.profile} — ${p.provider_name || p.provider || '-'} / ${p.model || '-'}`;
+        opt.disabled = !p.has_key;
+        agentSelect.appendChild(opt);
+      }
+      agentSelect.dataset.for = profiles.map(p => p.profile).join(',');
+    }
+    agentSelect.value = s.profile || '';
+    const voiceSelect = $('voice-select');
+    const voices = (s.tts && s.tts.voices) || [];
+    if (voiceSelect.dataset.for !== voices.map(v => v.id).join(',')) {
+      voiceSelect.innerHTML = '';
+      for (const v of voices) {
+        const opt = document.createElement('option');
+        opt.value = v.id;
+        opt.textContent = `${v.language_name || v.language_code || '?'} — ${v.id}`;
+        voiceSelect.appendChild(opt);
+      }
+      voiceSelect.dataset.for = voices.map(v => v.id).join(',');
+    }
+    if (s.tts && s.tts.voice) voiceSelect.value = s.tts.voice;
+  } catch (err) {
+    toast(`Gagal memuat: ${err.message}`, 4000);
+  }
+}
+
+$('copy-token').addEventListener('click', () => {
+  if (currentStatus && currentStatus.device_token) copyText(currentStatus.device_token);
+});
+$('reset-token').addEventListener('click', async () => {
+  if (!confirm('Reset device token? Aplikasi Android harus memasukkan token baru.')) return;
+  try {
+    const res = await api('/api/device-token/reset', { method: 'POST', body: '{}' });
+    toast('Device token berhasil di-reset');
+    await refresh();
+    if (res.device_token) copyText(res.device_token);
+  } catch (err) { toast(err.message, 4000); }
+});
+$('save-agent').addEventListener('click', async () => {
+  const profile = $('agent-select').value;
+  if (!profile) return;
+  try {
+    await api('/api/agent', { method: 'POST', body: JSON.stringify({ profile }) });
+    toast(`Agent aktif: ${profile}`);
+    await refresh();
+  } catch (err) { toast(err.message, 4000); }
+});
+$('save-voice').addEventListener('click', async () => {
+  const voice = $('voice-select').value;
+  if (!voice) return;
+  try {
+    await api('/api/tts/voice', { method: 'POST', body: JSON.stringify({ voice }) });
+    toast(`Suara aktif: ${voice}`);
+    await refresh();
+  } catch (err) { toast(err.message, 4000); }
+});
+$('test-voice').addEventListener('click', async () => {
+  const voice = $('voice-select').value;
+  const text = $('tts-text').value.trim();
+  if (!text) return;
+  try {
+    $('test-voice').disabled = true;
+    const res = await fetch('/api/tts/test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ voice, text })
+    });
+    if (!res.ok) throw new Error(await res.text());
+    const blob = await res.blob();
+    const audio = $('tts-audio');
+    audio.src = URL.createObjectURL(blob);
+    await audio.play();
+  } catch (err) { toast(err.message, 4000); }
+  finally { $('test-voice').disabled = false; }
+});
+refresh();
+</script>
+</body>
+</html>

@@ -2,177 +2,125 @@
 
 **Shii** = **System Handling Interpretation Interface**
 
-**Status:** Phase 0 + local STT live; Android **0.2.0** with **Miuix** UI, draggable floating eye + floating assistant panel, progress ring, and switchable Hermes agent. Cloudflare tunnel `shii.example.com` is live in tunnel-only mode.
+**Status:** Android **0.3.0** + server **0.3.0**. Miuix floating menu/panel, opacity control, drag-down eye dismiss, server-side Piper TTS with voice picker, admin web UI, and Debian installer.
 
 ## What is running
 
 | Component | Address | Notes |
 |---|---|---|
-| Hermes API server | `127.0.0.1:8642` | OpenAI-compatible; Shii uses `/p/shii/v1` |
-| Dedicated Shii Hermes profile | profile `shii` | One-time clone of `random-shi`; own `API_SERVER_KEY`; model `tokenplan/deepseek-v4.1-flash-1214-censored` (appverse) |
-| Shii Gateway public listener | `127.0.0.1:9130` | `/health`, `/api/chat`, `/stt`, `/api/config`, `/api/config/agent`, `/ws/phone` |
-| Shii Gateway internal listener | `127.0.0.1:9131` | `/rpc/phone`; loopback only; Hermes `phone_bridge` plugin |
-| Local STT | `POST /stt` | faster-whisper `small`, CPU int8, Indonesian/English auto-detect |
-| Hermes plugin | `phone_bridge` | Enabled for `shii`; registers `phone_get_state` |
+| Hermes API | `127.0.0.1:8642` | Shii uses `/p/shii/v1` |
+| Dedicated Shii agent | profile `shii` | Created once; own API key; model/provider shown in admin UI |
+| Public Shii Gateway | `127.0.0.1:9130` | `/health`, `/api/chat`, `/stt`, `/tts`, `/api/config`, `/ws/phone`; expose only this through Cloudflare Tunnel |
+| Internal Shii Gateway | `127.0.0.1:9131` | `/rpc/phone`; Hermes `phone_bridge` plugin |
+| Admin web UI | `0.0.0.0:9132` on this server | Basic auth: `admin` / `SHII_ADMIN_TOKEN`; **do not** expose via Cloudflare |
+| Local STT | `POST /stt` | faster-whisper `small`, CPU int8 |
+| Local neural TTS | `POST /tts` | Piper voices (Indonesian + English installed) |
 
-Managed services:
+Admin UI on this server: `http://server-tailscale-ip:9132/` (Tailscale) or `http://server-lan-ip:9132/` (LAN). Password is `SHII_ADMIN_TOKEN` in `/root/projects/project-shii/.env`. Change `SHII_ADMIN_HOST` to `127.0.0.1` if you want SSH-tunnel-only access.
 
-```bash
-systemctl --user status hermes-gateway
-systemctl --user status shii-gateway
-```
+## Admin web UI
 
-## Agent lifecycle and switching
+Served by the gateway on port `9132` with HTTP Basic auth.
 
-The `shii` profile is created **once** by:
+Features:
+
+- **Copy device token** — current `SHII_DEVICE_TOKEN` for the Android app.
+- **Reset device token** — generates a new token, updates `.env` and the running gateway immediately; old token stops working. Update the Android app afterward.
+- **Switch agent** — pick `shii`, `default`, `random-shi`, etc. Provider/model follow the chosen Hermes profile.
+- **Switch TTS voice** — choose installed Piper voices (Indonesian `id_ID-news_tts-medium`, English `en_US-amy-medium`).
+- **Test TTS** — play a test sentence directly in the browser.
+
+Security rules:
+
+- Admin UI has no OAuth; protect it with the admin token.
+- Bind to Tailscale/LAN/loopback only. Never add `:9132` to the Cloudflare Tunnel.
+- Public app routes stay on `:9130` and require `SHII_DEVICE_TOKEN`.
+
+## Agent lifecycle
 
 ```bash
 cd /root/projects/project-shii
 .venv/bin/python scripts/ensure_shii_agent.py
 ```
 
-The script is idempotent: if `/root/.hermes/profiles/shii` already exists it does nothing. On first run it:
+Idempotent: creates `shii` once from `random-shi`, generates its own `API_SERVER_KEY`, and wires the project `.env` to `/p/shii/v1`. Existing profile is never overwritten.
 
-1. Runs `hermes profile create shii --clone-from random-shi --no-alias`.
-2. Generates a unique `API_SERVER_KEY` for `shii`.
-3. Updates Shii Gateway `.env` to use `/p/shii/v1` and model alias `shii`.
-
-Runtime agent switching does not require restarting Hermes:
+Runtime switching:
 
 ```bash
 GET  /api/config
-POST /api/config/agent   {"profile": "default"}   # or shii, random-shi
+POST /api/config/agent   {"profile": "shii"}
 ```
 
-`GET /api/config` returns the active profile, provider/model, and the list of profiles with API keys. In the Android app: **Pengaturan → Agent profile → Simpan**. The provider follows the selected Hermes profile, so switching between profiles with different providers (for example `default` on `9router-tunnel` and `shii` on `appverse`) switches the effective provider too.
+or Admin UI → Agent → Ganti agent.
 
-CLI for model/provider inside one profile:
+## Voice / TTS
+
+- Local neural TTS runs on the server with **Piper** (`piper-tts`).
+- Installed voices live in `SHII_TTS_VOICES_DIR` (default `/root/.local/share/shii/piper`):
+  - `id_ID-news_tts-medium` — Indonesian
+  - `en_US-amy-medium` — English
+- Active voice is `SHII_TTS_VOICE`; change it from Admin UI → Model suara → Simpan suara.
+- Android replies use **server TTS** first (`POST /tts`, device token auth); if server TTS fails, the app falls back to Android `TextToSpeech`.
+- `POST /tts` request: `{"text": "...", "language": "id"}` → `audio/wav`.
+
+## Server installer (Debian/Linux)
+
+From a checkout:
 
 ```bash
-hermes -p shii config get model
-hermes -p shii model
+./install.sh
 ```
 
-## Files
+The installer:
 
-```text
-/root/projects/project-shii/
-├── .env                    # secrets; mode 600
-├── SPEC.md
-├── requirements.txt
-├── shii_gateway/
-│   ├── config.py
-│   ├── auth.py
-│   ├── backend.py          # runtime profile/model switch state
-│   ├── phone_hub.py
-│   ├── app.py
-│   ├── stt.py
-│   └── run.py
-├── scripts/
-│   ├── ensure_shii_agent.py
-│   ├── fake_phone.py
-│   ├── smoke_test.py
-│   └── plugin_smoke_test.py
-├── android/                # Kotlin + Compose + Miuix 0.9.4
-└── .github/workflows/android.yml
+1. Installs `python3`, `python3-venv`, `python3-pip`, `curl`, `ffmpeg` if needed (root + apt-get).
+2. Creates `.venv` and installs `requirements.txt`.
+3. Creates a first-run `.env` with random device/internal/admin tokens if missing.
+4. Downloads the Indonesian and English Piper voices if missing.
+5. Runs `scripts/ensure_shii_agent.py` and installs the `phone_bridge` plugin into profile `shii`.
+6. Installs and starts the user systemd unit `shii-gateway.service`, with `loginctl enable-linger` when available.
 
-/root/.hermes/profiles/shii/plugins/phone_bridge/
-├── plugin.yaml
-└── __init__.py
-```
+After install: open the admin UI, copy the device token (or reset it), and enter it in the Android app.
 
-## Authentication
+### Monorepo or separate server repo?
 
-- Android → Shii public listener: `Authorization: Bearer <SHII_DEVICE_TOKEN>`.
-- Shii internal listener: `X-Shii-Internal-Token`; only the Hermes plugin uses it.
-- Hermes API: each profile has its own `API_SERVER_KEY`; Shii Gateway holds the active profile key; the phone never sees it.
-- Cloudflare Access is optional in tunnel-only mode; the gateway's own device token still gates every protected route.
+Current recommendation: **keep one monorepo for now**. Server and Android are versioned together, share the protocol, and the installer is small. Split the server into its own repo later if the server needs public releases/independent update cadence. The client README can then link to the server repo's installer.
 
-Never commit `.env` or any key. The repo is private: `https://github.com/BITVEL22/project-shii`.
+## Android app 0.3.0
 
-## Cloudflare setup
+Features:
 
-### Option A — Cloudflare Access (strongest edge auth)
+- Main app: Kotlin + Jetpack Compose, Kotlin Compose plugin 2.5.0, AGP 9.5.3, Gradle 9.9.4, compileSdk 37.
+- **Miuix 0.9.4** design system for the main app and for the **floating menu + floating panel** (`MiuixTheme`, `Card`, `Button`, `TextField`, `TextButton`, `Text`, `Slider`).
+- The eye ball itself is a small custom Canvas view using the same Shii/Miuix palette.
+- Settings: Server URL, Device token, Agent profile, provider/model info, **floating UI opacity slider** (25%–100%).
+- Floating eye:
+  - draggable, position persisted
+  - tap toggles the **Miuix option menu**
+  - long-press opens the full app
+  - shows a progress ring (`10/35/55/100/99%`)
+- Miuix floating option menu (vertical, animated slide from the eye):
+  - top: **Bicara** — single-color speaking-person vector icon (monochrome Miuix tint)
+  - middle: **Tutup** — X icon
+  - bottom: **Ketik** — keyboard icon
+  - menu is draggable; drag down past the threshold → an **X dismiss target** appears; release to remove the eye from the screen.
+  - Dragging the eye itself downward also reveals the X target.
+- Miuix floating chat panel: text input, send, voice, reply, close, status.
+- Opacity setting applies live to eye, menu, panel, and dismiss target.
+- Keyboard gap fix: removed duplicate `imePadding()`; activity uses `adjustResize`; send button is centered against the input row.
+- Text chat, voice recording → STT, server TTS reply with Android TTS fallback.
+- No root required.
 
-1. Cloudflare Zero Trust → Networks → Tunnels → existing tunnel → **Public Hostname**.
-2. Add subdomain `shii`, domain `rushbite.xyz`, service `http://127.0.0.1:9130`.
-3. Add a Self-hosted Access application for `shii.example.com` with a **Service Auth** policy.
-4. Do **not** route `127.0.0.1:9131` or `127.0.0.1:8642` through Cloudflare.
+Known limits of 0.3.0:
 
-### Option B — Tunnel only, no Access (current)
-
-Add only the Public Hostname pointing to `http://127.0.0.1:9130`. Every protected route still requires:
-
-```text
-Authorization: Bearer <SHII_DEVICE_TOKEN>
-```
-
-TLS terminates at Cloudflare in this mode. Use Access when available for stronger edge auth.
-
-Verify from a WARP-connected phone:
-
-```bash
-curl -H "Authorization: Bearer $SHII_DEVICE_TOKEN" \
-     https://shii.example.com/health
-```
-
-## Local speech-to-text
-
-`POST /stt` expects multipart form data:
-
-- `audio`: WAV, WebM, M4A, MP3, OGG, FLAC, or Opus (max 25 MB, max 60 s by default)
-- `language`: `auto`, `id`, or `en`
-
-Response:
-
-```json
-{"ok": true, "text": "...", "language": "en", "language_probability": 0.96, "duration": 11.0}
-```
-
-First request loads the faster-whisper `small` model into memory (~1.2–1.5 GB RSS). Warm requests are much faster. Cache: `/root/.cache/huggingface/whisper`.
-
-## Android app 0.2.0
-
-Source: `android/`
-
-Local build artifact: `dist/shii-0.2.0-debug.apk` (not committed). GitHub Actions uploads the APK as an artifact on every push that touches `android/`, and attaches it to a GitHub Release when a `v*` tag is pushed.
-
-### Features
-
-- Kotlin + Jetpack Compose; package `dev.projectshii.assistant`; label **Shii**
-- **Miuix 0.9.4** Compose design system (`ThemeController`, `MiuixTheme`, Miuix `Button`, `Card`, `TextField`, `TextButton`, `Text`) for the main app
-- Settings: Server URL, Device token (masked), and **Agent profile**; shows active provider/model
-- Text chat through `POST /api/chat` (non-streaming in 0.2.x)
-- Voice recording via `MediaRecorder` → `POST /stt` → text → chat
-- Android `TextToSpeech` reply, language selected from STT result (`id` / `en`)
-- Floating eye overlay via `SYSTEM_ALERT_WINDOW` + foreground service
-- Eye is **draggable**; position persists
-- **Tap eye:** toggles a floating assistant panel over the current app (text + voice)
-- **Long-press eye:** opens the full Shii app
-- Floating panel uses native Android Views (not Material Views) to avoid the previous Material-in-overlay crash; styled with Shii/Miuix palette
-- Eye turns into a **progress ring with percentage** while a panel request is running:
-  - `10%` recording
-  - `35%` transcribing
-  - `55%` waiting for Hermes
-  - `100%` completed, then returns to eye
-  - `99%` error/stuck indicator
-- Runtime microphone permission request
-- No root required
-
-### Known limits of 0.2.0
-
-- Progress is **stage progress** (record → STT → chat → done); per-action/task progress (for example YouTube open/search steps) will hook in when the action engine exists.
-- Chat is non-streaming in the app; streaming exists on the gateway/HTTP side.
-- Android app does not yet connect to `/ws/phone`; only `scripts/fake_phone.py` exercises the phone bridge.
-- No AccessibilityService, WhatsApp/YouTube automation, or wake word yet.
-- No `VoiceInteractionService` default-assistant role yet.
-- Eye is always-open visually; the open/closed ScreenAccessManager gate arrives with Accessibility.
-- Token must be entered manually on first launch; it is not embedded in the APK.
-- Debug APK only; no release signing yet.
+- Floating Miuix UI has been compiled and APK-built, but not yet tested on the physical phone. Please report if the overlay panel/IME behaves differently on XOS 16.
+- Progress is stage progress (record → STT → chat → done); per-action task progress (YouTube steps) arrives with the action engine.
+- Android does not yet connect to `/ws/phone`; only `scripts/fake_phone.py` exercises the bridge.
+- No AccessibilityService / WhatsApp / YouTube automation / wake word yet.
+- Debug APK only.
 
 ### Build locally
-
-Requirements: JDK 17, Android SDK platform `android-37.0`, build-tools `37.0.0`, Gradle wrapper 9.9.4 (AGP 9.5.3, Kotlin Compose plugin 2.5.0, Miuix 0.9.4).
 
 ```bash
 cd android
@@ -181,91 +129,55 @@ export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
 ./gradlew --no-daemon assembleDebug
 ```
 
-Output:
+Output: `android/app/build/outputs/apk/debug/app-debug.apk`
 
-```text
-android/app/build/outputs/apk/debug/app-debug.apk
-```
-
-### Install
+Install:
 
 ```bash
-adb install -r dist/shii-0.2.0-debug.apk
+adb install -r dist/shii-0.3.0-debug.apk
 ```
-
-First launch: **Pengaturan** → Server URL → Device token (`SHII_DEVICE_TOKEN` from server `.env`).
 
 ## GitHub Actions
 
 Workflow: `.github/workflows/android.yml`
 
-- Triggers on pushes touching `android/**` or the workflow, `workflow_dispatch`, and `v*` tags.
-- Installs JDK 17, Android platform 37, build-tools 37.
+- Builds on every push to `main`, `v*` tags, and `workflow_dispatch`.
+- Installs JDK 17 + Android platform 37/build-tools 37 using the runner's preinstalled Android SDK.
 - Runs `./gradlew --no-daemon assembleDebug`.
 - Uploads `shii-debug-apk` artifact.
-- On `v*` tags, creates/updates a GitHub Release and attaches the debug APK.
-
-Trigger a manual build:
+- On `v*` tags: renames the APK to `shii-<version>-debug.apk` and attaches it to a GitHub Release.
 
 ```bash
 gh workflow run android.yml --repo BITVEL22/project-shii
 gh run list --workflow android.yml --limit 5
 ```
 
-Local release flow:
-
-```bash
-cd /root/projects/project-shii
-git tag v0.2.0
-git push origin main --tags
-gh run list --workflow android.yml --limit 5
-```
-
 ## Customization
 
-Server settings live in `/root/projects/project-shii/.env` (mode 600):
+`/root/projects/project-shii/.env` (mode 600):
 
-| Variable | What it controls |
+| Variable | Controls |
 |---|---|
-| `HERMES_PROFILE` | Active Hermes profile; default `shii` |
-| `HERMES_API_BASE` | Hermes API base; currently `http://127.0.0.1:8642/p/shii/v1` |
-| `HERMES_API_KEY` | Key for the active profile; must match that profile's `API_SERVER_KEY` |
-| `HERMES_MODEL` | Model alias sent to the API; `shii` for the Shii profile |
-| `SHII_PUBLIC_HOST` / `SHII_PUBLIC_PORT` | Public listener; keep loopback `9130` |
-| `SHII_INTERNAL_HOST` / `SHII_INTERNAL_PORT` | Internal listener; keep loopback `9131` |
-| `SHII_DEVICE_TOKEN` | Token entered in the Android app |
-| `SHII_INTERNAL_TOKEN` | Token used by the Hermes `phone_bridge` plugin |
-| `SHII_STT_MODEL` | faster-whisper model: `base`, `small`, etc. |
-| `SHII_STT_DEVICE` / `SHII_STT_COMPUTE_TYPE` | STT device/quantization; default `cpu` / `int8` |
-| `SHII_STT_CPU_THREADS` | CPU threads for STT |
-| `SHII_STT_MAX_SECONDS` | Max audio duration |
-
-Useful commands:
-
-```bash
-# Health (shows active profile, model, provider, STT model)
-curl -H "Authorization: Bearer $SHII_DEVICE_TOKEN" \
-     http://127.0.0.1:9130/health
-
-# Config + available profiles
-curl -H "Authorization: Bearer $SHII_DEVICE_TOKEN" \
-     http://127.0.0.1:9130/api/config
-
-# Switch agent at runtime
-curl -X POST http://127.0.0.1:9130/api/config/agent \
-  -H "Authorization: Bearer $SHII_DEVICE_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"profile":"shii"}'
-```
+| `HERMES_PROFILE` | Active Hermes profile (`shii`) |
+| `HERMES_API_BASE` | `http://127.0.0.1:8642/p/shii/v1` |
+| `HERMES_API_KEY` | Key for active profile |
+| `HERMES_MODEL` | Model alias (`shii`) |
+| `SHII_PUBLIC_PORT` | Public app listener; keep loopback `9130` |
+| `SHII_INTERNAL_PORT` | Internal listener; keep loopback `9131` |
+| `SHII_ADMIN_HOST` / `SHII_ADMIN_PORT` | Admin UI; `0.0.0.0:9132` on this server |
+| `SHII_ADMIN_TOKEN` | Admin Basic-auth password |
+| `SHII_DEVICE_TOKEN` | Token entered in Android app; can be reset from admin UI |
+| `SHII_INTERNAL_TOKEN` | Plugin ↔ gateway token |
+| `SHII_STT_MODEL` | faster-whisper model |
+| `SHII_TTS_ENABLED` | Enable local Piper TTS |
+| `SHII_TTS_VOICE` | Active Piper voice ID |
+| `SHII_TTS_VOICES_DIR` | Folder with `*.onnx` + `*.onnx.json` voices |
 
 ## Smoke tests
-
-Stop the systemd service first if it is running on the same ports:
 
 ```bash
 systemctl --user stop shii-gateway
 cd /root/projects/project-shii
 .venv/bin/python scripts/smoke_test.py
-.venv/bin/python scripts/plugin_smoke_test.py
 systemctl --user start shii-gateway
 ```
