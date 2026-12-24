@@ -16,7 +16,13 @@
 | Local STT | `POST /stt` | faster-whisper `small`, CPU int8 |
 | Local neural TTS | `POST /tts` | Piper voices (Indonesian + English installed) |
 
-Admin UI on this server: `http://server-tailscale-ip:9132/` (Tailscale) or `http://server-lan-ip:9132/` (LAN). Password is `SHII_ADMIN_TOKEN` in `/root/projects/project-shii/.env`. Change `SHII_ADMIN_HOST` to `127.0.0.1` if you want SSH-tunnel-only access.
+Admin UI on this server: `http://server-tailscale-ip:9132/` (Tailscale) or `http://server-lan-ip:9132/` (LAN). Basic auth username is `admin`; get the password locally with:
+
+```bash
+grep '^SHII_ADMIN_TOKEN=' /root/projects/project-shii/.env | cut -d= -f2-
+```
+
+Change `SHII_ADMIN_HOST` to `127.0.0.1` if you want SSH-tunnel-only access.
 
 ## Admin web UI
 

@@ -50,7 +50,24 @@ def set_env(path: Path, key: str, value: str) -> None:
 
 def main() -> int:
     if PROFILE.is_dir():
-        print("Shii agent already exists — keeping it (one-time creation).")
+        # Existing profile: never overwrite it. Only repair a missing/placeholder
+        # HERMES_API_KEY in the project .env (useful after a fresh clone).
+        shii_env = PROFILE / ".env"
+        project_env = PROJECT_ENV
+        if shii_env.exists():
+            key = read_env(shii_env).get("API_SERVER_KEY", "").strip()
+            current = read_env(project_env) if project_env.exists() else {}
+            placeholder = not current.get("HERMES_API_KEY") or current.get("HERMES_API_KEY", "").startswith("replace-")
+            if key and placeholder:
+                set_env(project_env, "HERMES_PROFILE", "shii")
+                set_env(project_env, "HERMES_API_BASE", "http://127.0.0.1:8642/p/shii/v1")
+                set_env(project_env, "HERMES_MODEL", "shii")
+                set_env(project_env, "HERMES_API_KEY", key)
+                print("Shii agent already exists — repaired project .env key for shii.")
+            else:
+                print("Shii agent already exists — keeping it (one-time creation).")
+        else:
+            print("Shii agent already exists — keeping it (one-time creation).")
         return 0
 
     if not shutil.which("hermes"):
