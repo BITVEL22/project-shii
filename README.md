@@ -2,7 +2,7 @@
 
 **Shii** = **System Handling Interpretation Interface**
 
-**Status:** Android **0.3.3** + server **0.3.0**. Miuix floating menu/panel, opacity control, drag-down menu dismiss, server-side Piper TTS with voice picker, admin web UI, and Debian installer.
+**Status:** Android **0.3.3** + server **0.3.1**. Miuix floating menu/panel, opacity control, drag-down menu dismiss, server-side Piper TTS with voice picker, admin web UI, and Debian installer.
 
 ## What is running
 
@@ -33,6 +33,7 @@ Features:
 - **Copy device token** — current `SHII_DEVICE_TOKEN` for the Android app.
 - **Reset device token** — generates a new token, updates `.env` and the running gateway immediately; old token stops working. Update the Android app afterward.
 - **Switch agent** — pick `shii`, `default`, `random-shi`, etc. Provider/model follow the chosen Hermes profile.
+- **Akses publik / URL server** — set the advertised public URL (domain or local IP) for the Android app; local IP candidates are detected and can be filled with one click. Cloudflare Tunnel hostname itself remains configured in Cloudflare.
 - **Switch TTS voice** — choose installed Piper voices (Indonesian `id_ID-news_tts-medium`, English `en_US-amy-medium`).
 - **Test TTS** — play a test sentence directly in the browser.
 
@@ -177,6 +178,7 @@ gh run list --workflow android.yml --limit 5
 | `SHII_INTERNAL_PORT` | Internal listener; keep loopback `9131` |
 | `SHII_ADMIN_HOST` / `SHII_ADMIN_PORT` | Admin UI; `0.0.0.0:9132` on this server |
 | `SHII_ADMIN_TOKEN` | Admin Basic-auth password |
+| `SHII_PUBLIC_URL` | Advertised URL domain/local IP shown in admin UI for Android Server URL |
 | `SHII_DEVICE_TOKEN` | Token entered in Android app; can be reset from admin UI |
 | `SHII_INTERNAL_TOKEN` | Plugin ↔ gateway token |
 | `SHII_STT_MODEL` | faster-whisper model |

@@ -105,6 +105,17 @@
   </div>
 
   <div class="card section">
+    <h2>Akses publik / URL server</h2>
+    <div class="row">
+      <input type="text" id="public-url" placeholder="https://shii.example.com" style="flex:1;min-width:240px">
+      <button class="primary" id="save-public-url">Simpan URL</button>
+      <button id="copy-public-url">Copy</button>
+    </div>
+    <div class="row" id="local-urls" style="margin-top:10px"></div>
+    <div class="hint">URL ini adalah alamat yang ditempel di aplikasi Android → Server URL. Domain Cloudflare/Tunnel tetap diatur di dashboard Cloudflare; daftar di bawah adalah IP lokal server.</div>
+  </div>
+
+  <div class="card section">
     <h2>Agent</h2>
     <div class="row">
       <select id="agent-select" style="flex:1;min-width:200px"></select>
@@ -178,6 +189,19 @@ async function refresh() {
     $('stat-phone').textContent = s.phone_connected ? `${s.phone_connected} terhubung` : 'tidak ada';
     $('stat-tts').textContent = s.tts && s.tts.enabled ? (s.tts.voice || 'aktif') : 'nonaktif';
     $('device-token').textContent = s.device_token || '-';
+    $('public-url').value = s.public_url || '';
+    const localBox = $('local-urls');
+    localBox.innerHTML = '';
+    const locals = [{ label: 'localhost', url: `http://127.0.0.1:${s.public_listen.split(':').pop()}` }].concat(
+      (s.local_addresses || []).map(ip => ({ label: ip, url: `http://${ip}:${s.public_listen.split(':').pop()}` }))
+    );
+    for (const item of locals) {
+      const btn = document.createElement('button');
+      btn.textContent = item.label;
+      btn.title = item.url;
+      btn.addEventListener('click', () => { $('public-url').value = item.url; toast(`URL diisi: ${item.url}`); });
+      localBox.appendChild(btn);
+    }
     $('agent-current').textContent = s.profile || '-';
     const agentSelect = $('agent-select');
     const profiles = s.profiles || [];
@@ -221,6 +245,19 @@ $('reset-token').addEventListener('click', async () => {
     toast('Device token berhasil di-reset');
     await refresh();
     if (res.device_token) copyText(res.device_token);
+  } catch (err) { toast(err.message, 4000); }
+});
+$('copy-public-url').addEventListener('click', () => {
+  const url = $('public-url').value.trim();
+  if (url) copyText(url);
+});
+$('save-public-url').addEventListener('click', async () => {
+  const url = $('public-url').value.trim();
+  if (!url) return;
+  try {
+    await api('/api/public-url', { method: 'POST', body: JSON.stringify({ url }) });
+    toast('URL akses publik disimpan');
+    await refresh();
   } catch (err) { toast(err.message, 4000); }
 });
 $('save-agent').addEventListener('click', async () => {

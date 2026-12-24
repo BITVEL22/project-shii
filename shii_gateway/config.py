@@ -30,6 +30,7 @@ class Settings:
     tts_enabled: bool = True
     tts_voice: str = "id_ID-news_tts-medium"
     tts_voices_dir: str = "/root/.local/share/shii/piper"
+    public_url: str = "https://shii.example.com"
 
     @property
     def chat_url(self) -> str:
@@ -68,4 +69,5 @@ def load_settings() -> Settings:
         tts_enabled=_bool("SHII_TTS_ENABLED", True),
         tts_voice=os.environ.get("SHII_TTS_VOICE", "id_ID-news_tts-medium").strip(),
         tts_voices_dir=os.environ.get("SHII_TTS_VOICES_DIR", "/root/.local/share/shii/piper").strip(),
+        public_url=os.environ.get("SHII_PUBLIC_URL", "https://shii.example.com").strip(),
     )

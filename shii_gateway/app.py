@@ -12,6 +12,7 @@ import asyncio
 import logging
 import os
 import secrets
+import subprocess
 import uuid
 from pathlib import Path
 from typing import Any, Optional
@@ -53,6 +54,7 @@ hub = PhoneHub()
 backend = BackendManager()
 tts = TtsManager()
 device_token = settings.device_token
+public_url = settings.public_url
 
 public_app = FastAPI(
     title="Project Shii Gateway (public)",
@@ -108,6 +110,19 @@ class TtsVoiceRequest(BaseModel):
 class TtsTestRequest(BaseModel):
     text: str = Field(min_length=1, max_length=4000)
     voice: Optional[str] = Field(default=None, max_length=128)
+
+
+class PublicUrlRequest(BaseModel):
+    url: str = Field(min_length=1, max_length=500)
+
+
+def _local_addresses() -> list[str]:
+    try:
+        raw = subprocess.check_output(["hostname", "-I"], text=True, timeout=2).strip()
+        items = [item for item in raw.split() if item and not item.startswith("127.")]
+        return items
+    except Exception:
+        return []
 
 
 def _require_device(authorization: Optional[str] = Header(default=None)) -> None:
@@ -402,6 +417,9 @@ async def admin_status(request: Request) -> dict[str, Any]:
         "model_alias": current.model_alias,
         "stt_model": os.environ.get("SHII_STT_MODEL", "small"),
         "device_token": device_token,
+        "public_url": public_url,
+        "public_listen": f"{settings.public_host}:{settings.public_port}",
+        "local_addresses": _local_addresses(),
         "phone_connected": len(hub.connected_devices()),
         "profiles": backend.profiles(),
         "tts": tts.snapshot(),
@@ -429,6 +447,19 @@ async def admin_switch_agent(req: AgentSwitchRequest, request: Request) -> dict[
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=502, detail=f"agent switch failed: {exc}") from exc
     return {"ok": True, **snapshot}
+
+
+@admin_app.post("/api/public-url")
+async def admin_set_public_url(req: PublicUrlRequest, request: Request) -> dict[str, Any]:
+    _require_admin(request)
+    url = req.url.strip().rstrip("/")
+    if not (url.startswith("https://") or url.startswith("http://")) or len(url) > 500:
+        raise HTTPException(status_code=400, detail="URL harus diawali http:// atau https://")
+    global public_url
+    public_url = url
+    set_env_var(ROOT / ".env", "SHII_PUBLIC_URL", url)
+    logger.info("Public URL updated via admin UI")
+    return {"ok": True, "public_url": public_url}
 
 
 @admin_app.post("/api/tts/voice")
