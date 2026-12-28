@@ -11,12 +11,31 @@ android {
         applicationId = "dev.projectshii.assistant"
         minSdk = 29
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.3.4"
+        versionCode = 9
+        versionName = "0.4.0"
     }
 
     buildFeatures {
         compose = true
+    }
+
+    signingConfigs {
+        create("shii") {
+            storeFile = rootProject.file("shii-signing.jks")
+            storePassword = "shii-public-key"
+            keyAlias = "shii"
+            keyPassword = "shii-public-key"
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("shii")
+        }
+        release {
+            signingConfig = signingConfigs.getByName("shii")
+            isMinifyEnabled = false
+        }
     }
 
     compileOptions {

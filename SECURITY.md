@@ -15,3 +15,7 @@ Use GitHub's private vulnerability reporting / Security Advisories on
   through Cloudflare Tunnel or a public reverse proxy.
 - Rotate `SHII_DEVICE_TOKEN` from the admin web UI after any suspected leak.
 - Public examples use placeholder hosts such as `shii.example.com`.
+
+## Android signing key
+
+`android/shii-signing.jks` is an intentionally public sideload signing key (password `shii-public-key`). It exists so every APK built locally or by GitHub Actions shares one certificate and can update an installed app without uninstalling or losing settings. It is not a secret and must not be used for a Google Play upload; replace it with a private keystore if a private signing identity is ever needed.

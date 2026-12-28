@@ -31,4 +31,6 @@ android/**/build/
 *.aab
 *.keystore
 *.jks
+# Public sideload signing key is intentionally tracked for reproducible updates
+!android/shii-signing.jks
 dist/

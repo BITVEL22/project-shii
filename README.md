@@ -2,7 +2,7 @@
 
 **Shii** = **System Handling Interpretation Interface**
 
-**Status:** Android **0.3.4** + server **0.3.1**. Miuix floating menu/panel, opacity control, drag-down menu dismiss, server-side Piper TTS with voice picker, admin web UI, and Debian installer.
+**Status:** Android **0.4.0** + server **0.3.1**. Miuix floating menu/panel, opacity control, drag-down menu dismiss, server-side Piper TTS with voice picker, admin web UI, Debian installer, and stable signing key so sideload updates keep data.
 
 ## What is running
 
@@ -94,13 +94,37 @@ After install: open the admin UI, copy the device token (or reset it), and enter
 
 Current recommendation: **keep one monorepo for now**. Server and Android are versioned together, share the protocol, and the installer is small. Split the server into its own repo later if the server needs public releases/independent update cadence. The client README can then link to the server repo's installer.
 
-## Android app 0.3.4
+## Android app 0.4.0
+
+Changes in 0.4.0:
+
+- **Stable signing key.** Every earlier build used a fresh ephemeral debug key (each CI run and each local build produced a different certificate), which is why Android rejected updates with “App not installed as package conflicts with an existing package”. The repo now ships a public sideload signing key (`android/shii-signing.jks`) used by both local and CI builds, so future APKs install over the previous one and keep Settings (server URL, device token, opacity, agent profile).
+- **One-time migration:** builds up to 0.3.4 were signed with other keys, so installing 0.4.0 over them requires a single uninstall first. After that, updates are `adb install -r` / tap-to-install without losing data.
+- CI now builds `assembleRelease` and publishes `shii-<version>.apk` signed with that key.
 
 Fixes in 0.3.4:
 
 - Tapping the eye while the keyboard panel is open now closes the panel safely instead of removing the focused ComposeView and immediately opening a new overlay (the XOS/Android 16 force-close path).
 - Added **Pengaturan → Tentang developer** with version, **BITVEL22**, GitHub profile link, and repository link.
 - Default server URL in the public source is the placeholder `https://shii.example.com`; the app now detects that placeholder, opens Settings, rejects placeholder URLs, and reports “Server URL belum diatur” instead of a raw DNS error. Configure the real deployment URL in Settings.
+
+### Updating the app
+
+APKs from 0.4.0 onward share one signing certificate, so updating keeps app data:
+
+```bash
+adb install -r shii-0.4.0.apk
+```
+
+Or copy the APK to the phone and tap it; Android will offer **Update** instead of refusing the install.
+
+Signing certificate SHA-256 (verify with `apksigner verify --print-certs`):
+
+```text
+d53fb2931ab1666fdb3be78a4e17bd4e82df55fdb2eea1a3a091842970b27874
+```
+
+`android/shii-signing.jks` is a **public** sideload key (documented password `shii-public-key`), not a secret: anyone can build a compatible APK, which is fine for a self-hosted open-source app and is what makes reproducible updates possible. Do not use it for a Play Store upload; replace it with a private keystore if you ever need a private signing identity.
 
 Features:
 
@@ -124,13 +148,13 @@ Features:
 - Text chat, voice recording → STT, server TTS reply with Android TTS fallback.
 - No root required.
 
-Known limits of 0.3.4:
+Known limits of 0.4.0:
 
 - Floating Miuix UI has been compiled and APK-built, but not yet tested on the physical phone. Please report if the overlay panel/IME behaves differently on XOS 16.
 - Progress is stage progress (record → STT → chat → done); per-action task progress (YouTube steps) arrives with the action engine.
 - Android does not yet connect to `/ws/phone`; only `scripts/fake_phone.py` exercises the bridge.
 - No AccessibilityService / WhatsApp / YouTube automation / wake word yet.
-- Debug APK only.
+- Release APK is signed with the public sideload key; not published to Google Play.
 
 ### Build locally
 
@@ -138,15 +162,15 @@ Known limits of 0.3.4:
 cd android
 export ANDROID_HOME=/opt/android-sdk
 export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
-./gradlew --no-daemon assembleDebug
+./gradlew --no-daemon assembleRelease
 ```
 
-Output: `android/app/build/outputs/apk/debug/app-debug.apk`
+Output: `android/app/build/outputs/apk/release/app-release.apk` (signed with `android/shii-signing.jks`). `assembleDebug` uses the same key, so debug and release installs are interchangeable.
 
 Install:
 
 ```bash
-adb install -r dist/shii-0.3.4-debug.apk
+adb install -r android/app/build/outputs/apk/release/app-release.apk
 ```
 
 ## GitHub Actions
@@ -155,9 +179,9 @@ Workflow: `.github/workflows/android.yml`
 
 - Builds on every push to `main`, `v*` tags, and `workflow_dispatch`.
 - Installs JDK 17 + Android platform 37/build-tools 37 using the runner's preinstalled Android SDK.
-- Runs `./gradlew --no-daemon assembleDebug`.
-- Uploads `shii-debug-apk` artifact.
-- On `v*` tags: renames the APK to `shii-<version>-debug.apk` and attaches it to a GitHub Release.
+- Runs `./gradlew --no-daemon assembleRelease`.
+- Uploads `shii-release-apk` artifact.
+- On `v*` tags: copies the APK to `shii-<version>.apk` and attaches it to a GitHub Release.
 
 ```bash
 gh workflow run android.yml --repo BITVEL22/project-shii
