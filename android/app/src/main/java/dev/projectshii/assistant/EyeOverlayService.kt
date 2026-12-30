@@ -67,22 +67,60 @@ class EyeOverlayService : Service() {
     private var menuDragDistance = 0f
 
     private val actions = OverlayActions(
-        onVoice = {
-            closeMenu()
-            showPanel(startVoice = true)
-        },
-        onCloseMenu = { closeMenu() },
-        onKeyboard = {
-            closeMenu()
-            showPanel(requestKeyboard = true)
-        },
+        // Compose click handlers post window changes instead of mutating the
+        // window hierarchy inside the pointer-event callback. Removing a
+        // ComposeView while its click is still being dispatched crashes on
+        // some OEM window managers (XOS/Android 16).
+        onVoice = { uiAction { closeMenu(); showPanel(startVoice = true) } },
+        onCloseMenu = { uiAction { closeMenu() } },
+        onKeyboard = { uiAction { closeMenu(); showPanel(requestKeyboard = true) } },
         onMenuDragBy = { dy -> dragMenuBy(dy) },
-        onMenuDragEnd = { endMenuDrag() },
-        onPanelClose = { closePanel() },
+        onMenuDragEnd = { uiAction { endMenuDrag() } },
+        onPanelClose = { uiAction { closePanel() } },
         onPanelSend = { sendFromPanel() },
         onPanelVoice = { toggleRecordingFromPanel() },
         onDraftChange = { ui.draft = it }
     )
+
+    private fun uiAction(block: () -> Unit) {
+        mainHandler.post {
+            try {
+                block()
+            } catch (error: Throwable) {
+                Log.e(TAG, "overlay action failed", error)
+                Toast.makeText(this, "Shii overlay error: ${error.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private val pendingRemovals = ArrayList<View>()
+
+    private fun safeRemove(view: View?) {
+        if (view == null) return
+        pendingRemovals.remove(view)
+        val wm = windowManager ?: return
+        try {
+            if (view.parent != null || view.isAttachedToWindow) {
+                wm.removeView(view)
+            }
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "removeView failed", error)
+        }
+    }
+
+    private fun detachSmoothly(view: View?, delayMs: Long) {
+        if (view == null) return
+        if (!pendingRemovals.contains(view)) pendingRemovals.add(view)
+        try {
+            view.visibility = View.GONE
+        } catch (_: RuntimeException) {
+        }
+        if (delayMs > 0) {
+            mainHandler.postDelayed({ safeRemove(view) }, delayMs)
+        } else {
+            mainHandler.post { safeRemove(view) }
+        }
+    }
 
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == SettingsStore.KEY_OVERLAY_OPACITY) {
@@ -175,7 +213,11 @@ class EyeOverlayService : Service() {
             onMove = { nx, ny ->
                 params.x = nx.coerceIn(0, maxX)
                 params.y = ny.coerceIn(0, maxY)
-                wm.updateViewLayout(this, params)
+                try {
+                    wm.updateViewLayout(this, params)
+                } catch (error: RuntimeException) {
+                    Log.w(TAG, "eye move failed", error)
+                }
             }
             onMoveEnd = {
                 prefs.edit().putInt("eye_x", params.x).putInt("eye_y", params.y).apply()
@@ -277,19 +319,26 @@ class EyeOverlayService : Service() {
     }
 
     private fun closeMenu() {
-        menuView?.let { view -> windowManager?.removeView(view) }
+        val view = menuView
         menuView = null
         menuParams = null
         ui.menuOpen = false
         menuDragDistance = 0f
         setDismissArmed(false)
+        detachSmoothly(view, 0L)
     }
 
     private fun dragMenuBy(dy: Float) {
         val params = menuParams ?: return
+        val view = menuView ?: return
         val wm = windowManager ?: return
         params.y += dy.toInt()
-        wm.updateViewLayout(menuView, params)
+        try {
+            wm.updateViewLayout(view, params)
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "menu drag failed", error)
+            return
+        }
         menuDragDistance += dy
         setDismissArmed(menuDragDistance > dp(64))
     }
@@ -304,7 +353,11 @@ class EyeOverlayService : Service() {
         val params = menuParams ?: return
         val view = menuView ?: return
         params.y = menuBaseY
-        windowManager?.updateViewLayout(view, params)
+        try {
+            windowManager?.updateViewLayout(view, params)
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "menu snap failed", error)
+        }
     }
 
     private fun setDismissArmed(armed: Boolean) {
@@ -343,17 +396,20 @@ class EyeOverlayService : Service() {
     }
 
     private fun hideDismissTarget() {
-        dismissView?.let { view -> windowManager?.removeView(view) }
+        val view = dismissView
         dismissView = null
         dismissParams = null
+        detachSmoothly(view, 0L)
     }
 
     private fun dismissEye() {
         closeMenu()
         closePanel()
         hideDismissTarget()
-        eyeView?.let { view -> windowManager?.removeView(view) }
+        val eye = eyeView
         eyeView = null
+        eyeParams = null
+        safeRemove(eye)
         stopSelf()
     }
 
@@ -413,10 +469,13 @@ class EyeOverlayService : Service() {
             try {
                 view.clearFocus()
                 hideKeyboard(view)
-                windowManager?.removeView(view)
             } catch (error: RuntimeException) {
-                Log.w(TAG, "panel already detached", error)
+                Log.w(TAG, "panel close failed", error)
             }
+            // Let the IME finish detaching before the window is removed;
+            // removing a focused window and the IME in the same frame crashes
+            // on some OEM window managers.
+            detachSmoothly(view, 100L)
         }
         tts.stop()
     }
@@ -566,11 +625,24 @@ class EyeOverlayService : Service() {
             .unregisterOnSharedPreferenceChangeListener(prefsListener)
         scope.cancel()
         mainHandler.removeCallbacksAndMessages(null)
-        closeMenu()
-        closePanel()
-        hideDismissTarget()
-        eyeView?.let { view -> windowManager?.removeView(view) }
+        safeRemove(menuView)
+        safeRemove(panelView)
+        safeRemove(dismissView)
+        safeRemove(eyeView)
+        for (view in pendingRemovals.toList()) {
+            safeRemove(view)
+        }
+        pendingRemovals.clear()
+        menuView = null
+        menuParams = null
+        panelView = null
+        panelParams = null
+        dismissView = null
+        dismissParams = null
         eyeView = null
+        eyeParams = null
+        ui.menuOpen = false
+        ui.panelOpen = false
         recorder.cancel()
         tts.shutdown()
         overlayOwner.destroy()

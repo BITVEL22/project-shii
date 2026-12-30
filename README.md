@@ -2,7 +2,7 @@
 
 **Shii** = **System Handling Interpretation Interface**
 
-**Status:** Android **0.4.0** + server **0.3.1**. Miuix floating menu/panel, opacity control, drag-down menu dismiss, server-side Piper TTS with voice picker, admin web UI, Debian installer, and stable signing key so sideload updates keep data.
+**Status:** Android **0.4.1** + server **0.3.1**. Miuix floating menu/panel, opacity control, drag-down menu dismiss, server-side Piper TTS with voice picker, admin web UI, Debian installer, and stable signing key so sideload updates keep data.
 
 ## What is running
 
@@ -94,7 +94,12 @@ After install: open the admin UI, copy the device token (or reset it), and enter
 
 Current recommendation: **keep one monorepo for now**. Server and Android are versioned together, share the protocol, and the installer is small. Split the server into its own repo later if the server needs public releases/independent update cadence. The client README can then link to the server repo's installer.
 
-## Android app 0.4.0
+## Android app 0.4.1
+
+Changes in 0.4.1:
+
+- **Floating UI close crash fixed.** Compose click handlers (menu Tutup, panel Tutup, voice/keyboard transitions, drag-to-dismiss) no longer add/remove overlay windows inside the pointer-event callback. Window changes are posted to the main looper, `removeView` is guarded, views are hidden before detached, and the keyboard panel waits for the IME to detach before its window is removed — the force close path on XOS/Android 16.
+- `onDestroy` now removes any pending overlay windows explicitly, so no window is leaked during teardown.
 
 Changes in 0.4.0:
 
@@ -113,7 +118,7 @@ Fixes in 0.3.4:
 APKs from 0.4.0 onward share one signing certificate, so updating keeps app data:
 
 ```bash
-adb install -r shii-0.4.0.apk
+adb install -r shii-0.4.1.apk
 ```
 
 Or copy the APK to the phone and tap it; Android will offer **Update** instead of refusing the install.
@@ -148,7 +153,7 @@ Features:
 - Text chat, voice recording → STT, server TTS reply with Android TTS fallback.
 - No root required.
 
-Known limits of 0.4.0:
+Known limits of 0.4.1:
 
 - Floating Miuix UI has been compiled and APK-built, but not yet tested on the physical phone. Please report if the overlay panel/IME behaves differently on XOS 16.
 - Progress is stage progress (record → STT → chat → done); per-action task progress (YouTube steps) arrives with the action engine.
