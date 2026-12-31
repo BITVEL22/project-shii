@@ -583,41 +583,43 @@ class EyeOverlayService : Service() {
             return
         }
         setLooking(true)
-        svc.captureScreen { bitmap ->
-            if (bitmap == null) {
-                setLooking(false)
-                Toast.makeText(
-                    this,
-                    "Gagal mengambil screenshot. Pastikan layar tidak terproteksi.",
-                    Toast.LENGTH_LONG
-                ).show()
-                return@captureScreen
+        mainHandler.postDelayed({
+            svc.captureScreen { bitmap ->
+                if (bitmap == null) {
+                    setLooking(false)
+                    Toast.makeText(
+                        this,
+                        "Gagal mengambil screenshot. Pastikan layar tidak terproteksi.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return@captureScreen
+                }
+                try {
+                    val sx = bitmap.width.toFloat() / maxOf(1, viewWidth)
+                    val sy = bitmap.height.toFloat() / maxOf(1, viewHeight)
+                    val left = (rect.left * sx).toInt().coerceIn(0, bitmap.width - 1)
+                    val top = (rect.top * sy).toInt().coerceIn(0, bitmap.height - 1)
+                    val right = (rect.right * sx).toInt().coerceIn(left + 1, bitmap.width)
+                    val bottom = (rect.bottom * sy).toInt().coerceIn(top + 1, bitmap.height)
+                    val full = left <= 0 && top <= 0 && right >= bitmap.width && bottom >= bitmap.height
+                    val chosen = if (full) bitmap else Bitmap.createBitmap(bitmap, left, top, right - left, bottom - top)
+                    if (!full) bitmap.recycle()
+                    val scaled = scaleForVision(chosen)
+                    val out = ByteArrayOutputStream()
+                    scaled.compress(Bitmap.CompressFormat.JPEG, 82, out)
+                    pendingImage = out.toByteArray()
+                    ui.imageAttached = true
+                    setLooking(false)
+                    closeMenu()
+                    showPanel(requestKeyboard = true)
+                    ui.status = "Area layar siap. Tanya apa saja tentang ini."
+                } catch (error: Exception) {
+                    Log.e(TAG, "screen crop failed", error)
+                    setLooking(false)
+                    Toast.makeText(this, "Gagal memproses screenshot", Toast.LENGTH_LONG).show()
+                }
             }
-            try {
-                val sx = bitmap.width.toFloat() / maxOf(1, viewWidth)
-                val sy = bitmap.height.toFloat() / maxOf(1, viewHeight)
-                val left = (rect.left * sx).toInt().coerceIn(0, bitmap.width - 1)
-                val top = (rect.top * sy).toInt().coerceIn(0, bitmap.height - 1)
-                val right = (rect.right * sx).toInt().coerceIn(left + 1, bitmap.width)
-                val bottom = (rect.bottom * sy).toInt().coerceIn(top + 1, bitmap.height)
-                val full = left <= 0 && top <= 0 && right >= bitmap.width && bottom >= bitmap.height
-                val chosen = if (full) bitmap else Bitmap.createBitmap(bitmap, left, top, right - left, bottom - top)
-                if (!full) bitmap.recycle()
-                val scaled = scaleForVision(chosen)
-                val out = ByteArrayOutputStream()
-                scaled.compress(Bitmap.CompressFormat.JPEG, 82, out)
-                pendingImage = out.toByteArray()
-                ui.imageAttached = true
-                setLooking(false)
-                closeMenu()
-                showPanel(requestKeyboard = true)
-                ui.status = "Area layar siap. Tanya apa saja tentang ini."
-            } catch (error: Exception) {
-                Log.e(TAG, "screen crop failed", error)
-                setLooking(false)
-                Toast.makeText(this, "Gagal memproses screenshot", Toast.LENGTH_LONG).show()
-            }
-        }
+        }, 140L)
     }
 
     private fun scaleForVision(source: Bitmap, maxDim: Int = 1400): Bitmap {
