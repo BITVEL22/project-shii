@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -31,12 +32,15 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
 
 class EyeOverlayService : Service() {
     private var eyeView: EyeView? = null
@@ -47,7 +51,11 @@ class EyeOverlayService : Service() {
     private var panelParams: WindowManager.LayoutParams? = null
     private var dismissView: View? = null
     private var dismissParams: WindowManager.LayoutParams? = null
+    private var selectionView: ScreenSelectView? = null
+    private var selectionParams: WindowManager.LayoutParams? = null
     private var windowManager: WindowManager? = null
+    private var pendingImage: ByteArray? = null
+    private var looking = false
 
     private lateinit var store: SettingsStore
     private lateinit var api: ShiiApi
@@ -72,6 +80,7 @@ class EyeOverlayService : Service() {
         // ComposeView while its click is still being dispatched crashes on
         // some OEM window managers (XOS/Android 16).
         onVoice = { uiAction { closeMenu(); showPanel(startVoice = true) } },
+        onSearchScreen = { uiAction { closeMenu(); startScreenSelection() } },
         // Middle X = turn the floating eye off (panels/menu closed, service stops).
         onCloseMenu = { uiAction { dismissEye() } },
         onKeyboard = { uiAction { closeMenu(); showPanel(requestKeyboard = true) } },
@@ -284,7 +293,7 @@ class EyeOverlayService : Service() {
         val eye = eyeParams ?: return
         val buttonSize = dp(52)
         val menuWidth = buttonSize + dp(12)
-        val menuHeight = buttonSize * 3 + dp(8) * 2 + dp(12)
+        val menuHeight = buttonSize * 4 + dp(8) * 3 + dp(12)
         val metrics = resources.displayMetrics
         val margin = dp(12)
         val gap = dp(8)
@@ -419,6 +428,7 @@ class EyeOverlayService : Service() {
         closeMenu()
         closePanel()
         hideDismissTarget()
+        cancelScreenSelection()
         val eye = eyeView
         eyeView = null
         eyeParams = null
@@ -482,6 +492,9 @@ class EyeOverlayService : Service() {
         val view = panelView
         panelView = null
         panelParams = null
+        pendingImage = null
+        ui.imageAttached = false
+        setLooking(false)
         panelInputSettled()
         if (view != null) {
             try {
@@ -496,6 +509,131 @@ class EyeOverlayService : Service() {
             detachSmoothly(view, 100L)
         }
         tts.stop()
+    }
+
+    private fun setLooking(value: Boolean) {
+        looking = value
+        eyeView?.let { eye ->
+            eye.looking = value
+            eye.invalidate()
+        }
+    }
+
+    private fun startScreenSelection() {
+        val svc = ShiiAccessibilityService.instance
+        if (svc == null) {
+            Toast.makeText(this, "Aktifkan Akses Layar Shii dulu di Pengaturan", Toast.LENGTH_LONG).show()
+            try {
+                startActivity(
+                    Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            } catch (_: RuntimeException) {
+            }
+            return
+        }
+        if (selectionView != null) return
+        val wm = windowManager ?: return
+        val view = ScreenSelectView(
+            context = this,
+            onSelected = { rect -> finishScreenSelection(rect) },
+            onCancel = { cancelScreenSelection() }
+        )
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = 0
+            y = 0
+        }
+        selectionView = view
+        selectionParams = params
+        try {
+            wm.addView(view, params)
+        } catch (error: RuntimeException) {
+            selectionView = null
+            selectionParams = null
+            Toast.makeText(this, "Gagal menampilkan pemilih area", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun cancelScreenSelection() {
+        val view = selectionView
+        selectionView = null
+        selectionParams = null
+        safeRemove(view)
+        setLooking(false)
+    }
+
+    private fun finishScreenSelection(rect: RectF) {
+        val view = selectionView ?: return
+        val viewWidth = view.width
+        val viewHeight = view.height
+        selectionView = null
+        selectionParams = null
+        detachSmoothly(view, 0L)
+        val svc = ShiiAccessibilityService.instance
+        if (svc == null) {
+            Toast.makeText(this, "Akses layar tidak aktif", Toast.LENGTH_LONG).show()
+            return
+        }
+        setLooking(true)
+        svc.captureScreen { bitmap ->
+            if (bitmap == null) {
+                setLooking(false)
+                Toast.makeText(
+                    this,
+                    "Gagal mengambil screenshot. Pastikan layar tidak terproteksi.",
+                    Toast.LENGTH_LONG
+                ).show()
+                return@captureScreen
+            }
+            try {
+                val sx = bitmap.width.toFloat() / maxOf(1, viewWidth)
+                val sy = bitmap.height.toFloat() / maxOf(1, viewHeight)
+                val left = (rect.left * sx).toInt().coerceIn(0, bitmap.width - 1)
+                val top = (rect.top * sy).toInt().coerceIn(0, bitmap.height - 1)
+                val right = (rect.right * sx).toInt().coerceIn(left + 1, bitmap.width)
+                val bottom = (rect.bottom * sy).toInt().coerceIn(top + 1, bitmap.height)
+                val full = left <= 0 && top <= 0 && right >= bitmap.width && bottom >= bitmap.height
+                val chosen = if (full) bitmap else Bitmap.createBitmap(bitmap, left, top, right - left, bottom - top)
+                if (!full) bitmap.recycle()
+                val scaled = scaleForVision(chosen)
+                val out = ByteArrayOutputStream()
+                scaled.compress(Bitmap.CompressFormat.JPEG, 82, out)
+                pendingImage = out.toByteArray()
+                ui.imageAttached = true
+                setLooking(false)
+                closeMenu()
+                showPanel(requestKeyboard = true)
+                ui.status = "Area layar siap. Tanya apa saja tentang ini."
+            } catch (error: Exception) {
+                Log.e(TAG, "screen crop failed", error)
+                setLooking(false)
+                Toast.makeText(this, "Gagal memproses screenshot", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun scaleForVision(source: Bitmap, maxDim: Int = 1400): Bitmap {
+        val w = source.width
+        val h = source.height
+        val maxSide = maxOf(w, h)
+        if (maxSide <= maxDim) return source
+        val ratio = maxDim.toFloat() / maxSide
+        val scaled = Bitmap.createScaledBitmap(
+            source,
+            (w * ratio).toInt().coerceAtLeast(1),
+            (h * ratio).toInt().coerceAtLeast(1),
+            true
+        )
+        if (scaled !== source) source.recycle()
+        return scaled
     }
 
     private fun panelInputSettled() {
@@ -528,10 +666,12 @@ class EyeOverlayService : Service() {
         }
     }
 
+    private val resetProgressRunnable = Runnable { setProgress(-1) }
+
     private fun completeProgress() {
         setProgress(100)
-        mainHandler.removeCallbacksAndMessages(null)
-        mainHandler.postDelayed({ setProgress(-1) }, 1200L)
+        mainHandler.removeCallbacks(resetProgressRunnable)
+        mainHandler.postDelayed(resetProgressRunnable, 1200L)
     }
 
     private fun sendFromPanel() {
@@ -547,9 +687,15 @@ class EyeOverlayService : Service() {
         setProgress(20)
         ui.reply = ""
         ui.status = "Shii sedang berpikir..."
+        val image = pendingImage
+        if (image != null) {
+            setLooking(true)
+            eyeView?.progress = 55
+            eyeView?.invalidate()
+        }
         scope.launch {
             try {
-                val answer = api.chat(text, store.sessionId)
+                val answer = if (image != null) api.askVision(image, text) else api.chat(text, store.sessionId)
                 ui.reply = answer
                 ui.status = "Siap"
                 completeProgress()
@@ -558,6 +704,7 @@ class EyeOverlayService : Service() {
                 setProgress(99)
                 ui.status = "Gagal: ${error.message}"
             } finally {
+                setLooking(false)
                 busy = false
                 ui.busy = false
             }
@@ -611,7 +758,9 @@ class EyeOverlayService : Service() {
                 ui.draft = result.text
                 ui.status = "Shii sedang berpikir..."
                 setProgress(55)
-                val answer = api.chat(result.text, store.sessionId)
+                val image = pendingImage
+                if (image != null) setLooking(true)
+                val answer = if (image != null) api.askVision(image, result.text) else api.chat(result.text, store.sessionId)
                 ui.reply = answer
                 ui.status = "Siap"
                 completeProgress()
@@ -620,6 +769,7 @@ class EyeOverlayService : Service() {
                 setProgress(99)
                 ui.status = "Gagal: ${error.message}"
             } finally {
+                setLooking(false)
                 busy = false
                 ui.busy = false
             }
@@ -647,6 +797,7 @@ class EyeOverlayService : Service() {
         safeRemove(menuView)
         safeRemove(panelView)
         safeRemove(dismissView)
+        safeRemove(selectionView)
         safeRemove(eyeView)
         for (view in pendingRemovals.toList()) {
             safeRemove(view)
@@ -658,6 +809,8 @@ class EyeOverlayService : Service() {
         panelParams = null
         dismissView = null
         dismissParams = null
+        selectionView = null
+        selectionParams = null
         eyeView = null
         eyeParams = null
         ui.menuOpen = false
@@ -694,6 +847,7 @@ private class EyeView(context: Context) : View(context) {
     var anchorX: Int = 0
     var anchorY: Int = 0
     var progress: Int = -1
+    var looking: Boolean = false
 
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private var downRawX = 0f
@@ -810,10 +964,167 @@ private class EyeView(context: Context) : View(context) {
             return
         }
 
+        if (!looking) {
+            val stroke = radius * 0.11f
+            eyelidPaint.strokeWidth = stroke
+            val rx = radius * 0.50f
+            val ry = radius * 0.30f
+            val oval = RectF(cx - rx, cy - ry * 0.4f, cx + rx, cy + ry * 1.1f)
+            canvas.drawArc(oval, 15f, 150f, false, eyelidPaint)
+            return
+        }
+
         val rx = radius * 0.56f
         val ry = radius * 0.34f
         canvas.drawOval(RectF(cx - rx, cy - ry, cx + rx, cy + ry), eyePaint)
         canvas.drawCircle(cx, cy, radius * 0.20f, pupilPaint)
         canvas.drawCircle(cx - radius * 0.07f, cy - radius * 0.08f, radius * 0.055f, glintPaint)
+    }
+
+    private val eyelidPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#6EE7F9")
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+}
+
+/**
+ * Full-screen overlay for Circle-to-Search: drag to draw a focus area, tap to
+ * capture the whole screen, or tap "Batal" to cancel.
+ */
+private class ScreenSelectView(
+    context: Context,
+    private val onSelected: (RectF) -> Unit,
+    private val onCancel: () -> Unit
+) : View(context) {
+    private val density = resources.displayMetrics.density
+    private fun dp(value: Float): Float = value * density
+
+    private val dimPaint = Paint().apply { color = Color.argb(120, 0, 0, 0) }
+    private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textSize = dp(13f)
+        textAlign = Paint.Align.CENTER
+    }
+    private val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(180, 11, 16, 32) }
+    private val buttonTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textSize = dp(14f)
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.DEFAULT_BOLD
+    }
+    private val selectStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#6EE7F9")
+        style = Paint.Style.STROKE
+        strokeWidth = dp(3f)
+    }
+    private val selectFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(45, 110, 231, 249)
+        style = Paint.Style.FILL
+    }
+
+    private val cancelRect = RectF()
+    private var startX = 0f
+    private var startY = 0f
+    private var currentX = 0f
+    private var currentY = 0f
+    private var dragging = false
+    private var canceling = false
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        cancelRect.set(dp(16f), dp(48f), dp(104f), dp(88f))
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        canvas.drawRect(0f, 0f, w, h, dimPaint)
+
+        if (dragging) {
+            val rect = RectF(
+                min(startX, currentX),
+                min(startY, currentY),
+                max(startX, currentX),
+                max(startY, currentY)
+            )
+            if (rect.width() > dp(24f) && rect.height() > dp(24f)) {
+                canvas.drawOval(rect, selectFill)
+                canvas.drawOval(rect, selectStroke)
+            }
+        }
+
+        val hint = "Lingkari area · lepas = pilih · ketuk = seluruh layar"
+        val textWidth = hintPaint.measureText(hint)
+        val top = dp(96f)
+        canvas.drawRoundRect(
+            RectF(w / 2f - textWidth / 2f - dp(14f), top, w / 2f + textWidth / 2f + dp(14f), top + dp(34f)),
+            dp(17f),
+            dp(17f),
+            pillPaint
+        )
+        canvas.drawText(hint, w / 2f, top + dp(22f), hintPaint)
+
+        canvas.drawRoundRect(cancelRect, dp(18f), dp(18f), pillPaint)
+        canvas.drawText("Batal", cancelRect.centerX(), cancelRect.centerY() + dp(5f), buttonTextPaint)
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                if (cancelRect.contains(event.x, event.y)) {
+                    canceling = true
+                    return true
+                }
+                startX = event.x
+                startY = event.y
+                currentX = startX
+                currentY = startY
+                dragging = true
+                invalidate()
+                return true
+            }
+
+            MotionEvent.ACTION_MOVE -> {
+                if (dragging) {
+                    currentX = event.x
+                    currentY = event.y
+                    invalidate()
+                }
+                return true
+            }
+
+            MotionEvent.ACTION_UP -> {
+                if (canceling) {
+                    canceling = false
+                    onCancel()
+                    return true
+                }
+                dragging = false
+                val distance = hypot((currentX - startX).toDouble(), (currentY - startY).toDouble())
+                if (distance < dp(28f)) {
+                    onSelected(RectF(0f, 0f, width.toFloat(), height.toFloat()))
+                } else {
+                    val left = min(startX, currentX).coerceAtLeast(0f)
+                    val top = min(startY, currentY).coerceAtLeast(0f)
+                    val right = max(startX, currentX).coerceAtMost(width.toFloat())
+                    val bottom = max(startY, currentY).coerceAtMost(height.toFloat())
+                    if (right - left > dp(16f) && bottom - top > dp(16f)) {
+                        onSelected(RectF(left, top, right, bottom))
+                    } else {
+                        onCancel()
+                    }
+                }
+                return true
+            }
+
+            MotionEvent.ACTION_CANCEL -> {
+                dragging = false
+                onCancel()
+                return true
+            }
+        }
+        return super.onTouchEvent(event)
     }
 }

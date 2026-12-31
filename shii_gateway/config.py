@@ -31,6 +31,10 @@ class Settings:
     tts_voice: str = "id_ID-news_tts-medium"
     tts_voices_dir: str = "/root/.local/share/shii/piper"
     public_url: str = "https://shii.example.com"
+    vision_enabled: bool = True
+    vision_api_base: str = "http://127.0.0.1:20128/v1"
+    vision_api_key: str = ""
+    vision_model: str = "gemini/gemini-3-flash-preview"
 
     @property
     def chat_url(self) -> str:
@@ -70,4 +74,8 @@ def load_settings() -> Settings:
         tts_voice=os.environ.get("SHII_TTS_VOICE", "id_ID-news_tts-medium").strip(),
         tts_voices_dir=os.environ.get("SHII_TTS_VOICES_DIR", "/root/.local/share/shii/piper").strip(),
         public_url=os.environ.get("SHII_PUBLIC_URL", "https://shii.example.com").strip(),
+        vision_enabled=_bool("SHII_VISION_ENABLED", True),
+        vision_api_base=os.environ.get("SHII_VISION_API_BASE", "http://127.0.0.1:20128/v1").strip(),
+        vision_api_key=os.environ.get("SHII_VISION_API_KEY", "").strip(),
+        vision_model=os.environ.get("SHII_VISION_MODEL", "gemini/gemini-3-flash-preview").strip(),
     )

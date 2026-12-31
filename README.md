@@ -2,7 +2,7 @@
 
 **Shii** = **System Handling Interpretation Interface**
 
-**Status:** Android **0.4.2** + server **0.3.1**. Miuix floating menu/panel, opacity control, drag-down menu dismiss, server-side Piper TTS with voice picker, admin web UI, Debian installer, and stable signing key so sideload updates keep data.
+**Status:** Android **0.5.0** + server **0.3.2**. Miuix floating menu/panel, opacity control, drag-down menu dismiss, server-side Piper TTS with voice picker, admin web UI, Debian installer, and stable signing key so sideload updates keep data.
 
 ## What is running
 
@@ -94,7 +94,15 @@ After install: open the admin UI, copy the device token (or reset it), and enter
 
 Current recommendation: **keep one monorepo for now**. Server and Android are versioned together, share the protocol, and the installer is small. Split the server into its own repo later if the server needs public releases/independent update cadence. The client README can then link to the server repo's installer.
 
-## Android app 0.4.2
+## Android app 0.5.0
+
+Changes in 0.5.0:
+
+- **Screen viewing + Circle-to-Search.** Floating menu now has a magnifier/scan button **Cari di layar**. Tap the eye → Cari di layar → drag an area (or tap for the whole screen) → Shii captures it through the AccessibilityService, opens the chat panel with the image attached, and answers via the new server `/vision` endpoint (default model `gemini/gemini-3-flash-preview`). Follow-up questions keep the same image; closing the panel clears it.
+- **Screen Access** setting: Pengaturan → Akses layar shows status and opens Android Accessibility settings. Shii only asks for the screenshot permission (`canTakeScreenshot`), no automatic window-content reading.
+- Eye visual now reflects state: closed eyelid while idle, open eye while capturing/asking about the screen.
+- Added `POST /vision` (device token) with base64 JPEG + prompt, configurable with `SHII_VISION_*` env vars. Tested against the local 9router vision model.
+- Fixed a latent bug where `completeProgress()` cleared all pending main-thread posts (could skip deferred window removals).
 
 Changes in 0.4.2:
 
@@ -159,12 +167,12 @@ Features:
 - Text chat, voice recording → STT, server TTS reply with Android TTS fallback.
 - No root required.
 
-Known limits of 0.4.2:
+Known limits of 0.5.0:
 
 - Floating Miuix UI has been compiled and APK-built, but not yet tested on the physical phone. Please report if the overlay panel/IME behaves differently on XOS 16.
 - Progress is stage progress (record → STT → chat → done); per-action task progress (YouTube steps) arrives with the action engine.
-- Android does not yet connect to `/ws/phone`; only `scripts/fake_phone.py` exercises the bridge.
-- No AccessibilityService / WhatsApp / YouTube automation / wake word yet.
+- Android does not yet connect to `/ws/phone`; screen capture uses the AccessibilityService directly, not the phone bridge yet.
+- AccessibilityService currently only takes screenshots (no UI automation / WhatsApp / YouTube yet); wake word not implemented.
 - Release APK is signed with the public sideload key; not published to Google Play.
 
 ### Build locally

@@ -3,4 +3,5 @@
     <string name="app_name">Shii</string>
     <string name="overlay_channel_name">Shii overlay</string>
     <string name="overlay_notification">Shii is ready</string>
+    <string name="accessibility_description">Shii mengambil screenshot hanya saat kamu memilih area layar atau meminta Shii melihat layar. Tidak ada pembacaan otomatis.</string>
 </resources>

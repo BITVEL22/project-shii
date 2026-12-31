@@ -123,10 +123,12 @@ class OverlayUiState {
     var busy by mutableStateOf(false)
     var recording by mutableStateOf(false)
     var keyboardTick by mutableIntStateOf(0)
+    var imageAttached by mutableStateOf(false)
 }
 
 data class OverlayActions(
     val onVoice: () -> Unit,
+    val onSearchScreen: () -> Unit,
     val onCloseMenu: () -> Unit,
     val onKeyboard: () -> Unit,
     val onMenuDragBy: (Float) -> Unit,
@@ -185,6 +187,14 @@ fun FloatingMenu(
                     onDragBy = actions.onMenuDragBy,
                     onDragEnd = actions.onMenuDragEnd
                 ) { color -> SpeakingIcon(color) }
+                MenuOption(
+                    background = MiuixTheme.colorScheme.surfaceVariant,
+                    tint = MiuixTheme.colorScheme.onBackground,
+                    contentDescription = "Cari di layar",
+                    onClick = actions.onSearchScreen,
+                    onDragBy = actions.onMenuDragBy,
+                    onDragEnd = actions.onMenuDragEnd
+                ) { color -> SearchScreenIcon(color) }
                 MenuOption(
                     background = MiuixTheme.colorScheme.surfaceVariant,
                     tint = MiuixTheme.colorScheme.onBackground,
@@ -311,6 +321,25 @@ fun FloatingPanel(
                     color = if (ui.busy) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onBackgroundVariant
                 )
 
+                if (ui.imageAttached) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(MiuixTheme.colorScheme.primary)
+                        )
+                        Text(
+                            text = "Gambar layar terlampir",
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = MiuixTheme.colorScheme.primary
+                        )
+                    }
+                }
+
                 if (ui.reply.isNotBlank()) {
                     Card(
                         modifier = Modifier
@@ -399,6 +428,40 @@ private fun SpeakingIcon(color: Color) {
             topLeft = Offset(w * 0.64f, h * 0.17f),
             size = Size(w * 0.26f, h * 0.58f),
             style = Stroke(width = w * 0.065f, cap = StrokeCap.Round)
+        )
+    }
+}
+
+@Composable
+private fun SearchScreenIcon(color: Color) {
+    Canvas(Modifier.size(28.dp)) {
+        val w = size.width
+        val h = size.height
+        val stroke = w * 0.075f
+        // corner brackets
+        val c = w * 0.16f
+        val l = w * 0.13f
+        drawLine(color, Offset(c, c + l), Offset(c, c), stroke, StrokeCap.Round)
+        drawLine(color, Offset(c, c), Offset(c + l, c), stroke, StrokeCap.Round)
+        drawLine(color, Offset(w - c - l, c), Offset(w - c, c), stroke, StrokeCap.Round)
+        drawLine(color, Offset(w - c, c), Offset(w - c, c + l), stroke, StrokeCap.Round)
+        drawLine(color, Offset(c, h - c - l), Offset(c, h - c), stroke, StrokeCap.Round)
+        drawLine(color, Offset(c, h - c), Offset(c + l, h - c), stroke, StrokeCap.Round)
+        drawLine(color, Offset(w - c - l, h - c), Offset(w - c, h - c), stroke, StrokeCap.Round)
+        drawLine(color, Offset(w - c, h - c), Offset(w - c, h - c - l), stroke, StrokeCap.Round)
+        // magnifier
+        drawCircle(
+            color = color,
+            radius = w * 0.15f,
+            center = Offset(w * 0.44f, h * 0.44f),
+            style = Stroke(width = stroke)
+        )
+        drawLine(
+            color,
+            Offset(w * 0.55f, h * 0.55f),
+            Offset(w * 0.70f, h * 0.70f),
+            stroke,
+            StrokeCap.Round
         )
     }
 }

@@ -138,12 +138,14 @@ private fun ShiiScreen(
     var busy by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
     var overlayStarted by remember { mutableStateOf(overlayRunning) }
+    var accessibilityOn by remember { mutableStateOf(ShiiAccessibilityService.instance != null) }
     LaunchedEffect(overlayRunning) {
         overlayStarted = overlayRunning
     }
     LaunchedEffect(Unit) {
         while (true) {
             overlayStarted = EyeOverlayService.isRunning
+            accessibilityOn = ShiiAccessibilityService.instance != null
             delay(700)
         }
     }
@@ -457,6 +459,17 @@ private fun ShiiScreen(
                             store.overlayOpacity = it
                         },
                         valueRange = 0.25f..1f
+                    )
+                    Text(
+                        text = "Akses layar: ${if (accessibilityOn) "Aktif" else "Belum aktif"} (dipakai untuk Cari di layar / screenshot)",
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onBackgroundVariant
+                    )
+                    TextButton(
+                        text = if (accessibilityOn) "Pengaturan akses layar" else "Aktifkan Akses Layar",
+                        onClick = {
+                            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        }
                     )
                     Text(
                         text = "Token diambil dari SHII_DEVICE_TOKEN di server. Jangan dibagikan.",

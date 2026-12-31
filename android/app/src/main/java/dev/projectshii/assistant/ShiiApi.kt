@@ -1,5 +1,6 @@
 package dev.projectshii.assistant
 
+import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -129,6 +130,25 @@ class ShiiApi(private val store: SettingsStore) {
                 throw IOException("HTTP ${response.code}: ${raw.take(300)}")
             }
             response.body?.bytes() ?: throw IOException("empty TTS response")
+        }
+    }
+
+    suspend fun askVision(image: ByteArray, prompt: String): String = withContext(Dispatchers.IO) {
+        val payload = JSONObject()
+            .put("image_base64", Base64.encodeToString(image, Base64.NO_WRAP))
+            .put("prompt", prompt)
+            .put("mime_type", "image/jpeg")
+            .toString()
+        val request = Request.Builder()
+            .url(url("/vision"))
+            .header("Authorization", authHeader())
+            .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IOException("HTTP ${response.code}: ${raw.take(300)}")
+            val text = JSONObject(raw).optString("text", "").trim()
+            text.ifBlank { "(Shii tidak mengembalikan jawaban)" }
         }
     }
 

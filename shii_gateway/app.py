@@ -47,6 +47,7 @@ from .phone_hub import (
 )
 from .stt import transcribe_bytes
 from .tts import TtsManager
+from .vision import ask_vision
 
 logger = logging.getLogger("shii.gateway")
 settings = load_settings()
@@ -116,6 +117,12 @@ class PublicUrlRequest(BaseModel):
     url: str = Field(min_length=1, max_length=500)
 
 
+class VisionRequest(BaseModel):
+    image_base64: str = Field(min_length=16, max_length=12_000_000)
+    prompt: str = Field(default="Jelaskan apa yang terlihat di layar ini.", max_length=4000)
+    mime_type: str = Field(default="image/jpeg", max_length=64)
+
+
 def _local_addresses() -> list[str]:
     try:
         raw = subprocess.check_output(["hostname", "-I"], text=True, timeout=2).strip()
@@ -176,6 +183,7 @@ async def public_health(authorization: Optional[str] = Header(default=None)) -> 
         "hermes_model_id": current.model,
         "hermes_provider": current.provider,
         "stt_model": os.environ.get("SHII_STT_MODEL", "small"),
+        "vision_model": settings.vision_model if settings.vision_enabled else None,
         "phone_connected": len(phones),
         "phones": phones,
     }
@@ -322,6 +330,33 @@ async def text_to_speech(
     )
 
 
+@public_app.post("/vision")
+async def vision(
+    req: VisionRequest,
+    authorization: Optional[str] = Header(default=None),
+) -> dict[str, Any]:
+    _require_device(authorization)
+    if not settings.vision_enabled:
+        raise HTTPException(status_code=503, detail="vision is disabled")
+    if not settings.vision_api_key:
+        raise HTTPException(status_code=503, detail="SHII_VISION_API_KEY is not configured")
+    try:
+        result = await ask_vision(
+            image_base64=req.image_base64,
+            prompt=req.prompt.strip() or "Jelaskan apa yang terlihat di layar ini.",
+            mime_type=req.mime_type.strip() or "image/jpeg",
+            api_base=settings.vision_api_base,
+            api_key=settings.vision_api_key,
+            model=settings.vision_model,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("Vision failed")
+        raise HTTPException(status_code=502, detail=f"vision failed: {exc}") from exc
+    return {"ok": True, **result}
+
+
 @public_app.websocket("/ws/phone")
 async def phone_socket(websocket: WebSocket) -> None:
     auth = websocket.headers.get("authorization")
@@ -423,6 +458,11 @@ async def admin_status(request: Request) -> dict[str, Any]:
         "phone_connected": len(hub.connected_devices()),
         "profiles": backend.profiles(),
         "tts": tts.snapshot(),
+        "vision": {
+            "enabled": settings.vision_enabled,
+            "model": settings.vision_model,
+            "api_base": settings.vision_api_base,
+        },
     }
 
 
