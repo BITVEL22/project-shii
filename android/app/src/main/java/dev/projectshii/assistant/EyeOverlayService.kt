@@ -14,7 +14,10 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PixelFormat
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.Build
@@ -991,8 +994,9 @@ private class EyeView(context: Context) : View(context) {
 }
 
 /**
- * Full-screen overlay for Circle-to-Search: drag to draw a focus area, tap to
- * capture the whole screen, or tap "Batal" to cancel.
+ * Full-screen overlay for Circle-to-Search. Draw freely (lasso / circle / box
+ * like a paint app) with one finger, release to select the drawn region's
+ * bounding box, tap to capture the whole screen, or tap "Batal" to cancel.
  */
 private class ScreenSelectView(
     context: Context,
@@ -1002,7 +1006,11 @@ private class ScreenSelectView(
     private val density = resources.displayMetrics.density
     private fun dp(value: Float): Float = value * density
 
-    private val dimPaint = Paint().apply { color = Color.argb(120, 0, 0, 0) }
+    private val dimPaint = Paint().apply { color = Color.argb(135, 0, 0, 0) }
+    private val clearPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+        style = Paint.Style.FILL
+    }
     private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
         textSize = dp(13f)
@@ -1019,17 +1027,20 @@ private class ScreenSelectView(
         color = Color.parseColor("#6EE7F9")
         style = Paint.Style.STROKE
         strokeWidth = dp(3f)
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
     }
     private val selectFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(45, 110, 231, 249)
+        color = Color.argb(38, 110, 231, 249)
         style = Paint.Style.FILL
     }
 
     private val cancelRect = RectF()
-    private var startX = 0f
-    private var startY = 0f
-    private var currentX = 0f
-    private var currentY = 0f
+    private val path = Path()
+    private val bounds = RectF()
+    private var lastX = 0f
+    private var lastY = 0f
+    private var trail = 0f
     private var dragging = false
     private var canceling = false
 
@@ -1042,22 +1053,23 @@ private class ScreenSelectView(
         super.onDraw(canvas)
         val w = width.toFloat()
         val h = height.toFloat()
-        canvas.drawRect(0f, 0f, w, h, dimPaint)
+        val hasPath = dragging && !path.isEmpty
 
-        if (dragging) {
-            val rect = RectF(
-                min(startX, currentX),
-                min(startY, currentY),
-                max(startX, currentX),
-                max(startY, currentY)
-            )
-            if (rect.width() > dp(24f) && rect.height() > dp(24f)) {
-                canvas.drawOval(rect, selectFill)
-                canvas.drawOval(rect, selectStroke)
-            }
+        // Dim everything, then punch out the freehand-drawn area so the
+        // selected region is clearly visible while drawing (like "circle to
+        // search" / a paint lasso).
+        val layer = canvas.saveLayer(0f, 0f, w, h, null)
+        canvas.drawRect(0f, 0f, w, h, dimPaint)
+        if (hasPath) {
+            canvas.drawPath(path, clearPaint)
+        }
+        canvas.restoreToCount(layer)
+        if (hasPath) {
+            canvas.drawPath(path, selectFill)
+            canvas.drawPath(path, selectStroke)
         }
 
-        val hint = "Lingkari area · lepas = pilih · ketuk = seluruh layar"
+        val hint = "Gambar area bebas · lepas = pilih · ketuk = seluruh layar"
         val textWidth = hintPaint.measureText(hint)
         val top = dp(96f)
         canvas.drawRoundRect(
@@ -1079,20 +1091,35 @@ private class ScreenSelectView(
                     canceling = true
                     return true
                 }
-                startX = event.x
-                startY = event.y
-                currentX = startX
-                currentY = startY
+                path.reset()
+                bounds.setEmpty()
+                lastX = event.x
+                lastY = event.y
+                trail = 0f
                 dragging = true
+                path.moveTo(event.x, event.y)
+                bounds.set(event.x, event.y, event.x, event.y)
                 invalidate()
                 return true
             }
 
             MotionEvent.ACTION_MOVE -> {
+                if (canceling) return true
                 if (dragging) {
-                    currentX = event.x
-                    currentY = event.y
-                    invalidate()
+                    val dx = event.x - lastX
+                    val dy = event.y - lastY
+                    val step = hypot(dx.toDouble(), dy.toDouble()).toFloat()
+                    if (step >= 2f) {
+                        // Midpoint smoothing keeps the hand-drawn stroke soft.
+                        val midX = (lastX + event.x) / 2f
+                        val midY = (lastY + event.y) / 2f
+                        path.quadTo(lastX, lastY, midX, midY)
+                        lastX = event.x
+                        lastY = event.y
+                        trail += step
+                        bounds.union(event.x, event.y)
+                        invalidate()
+                    }
                 }
                 return true
             }
@@ -1103,26 +1130,29 @@ private class ScreenSelectView(
                     onCancel()
                     return true
                 }
+                if (!dragging) return true
                 dragging = false
-                val distance = hypot((currentX - startX).toDouble(), (currentY - startY).toDouble())
-                if (distance < dp(28f)) {
+                if (trail < dp(24f)) {
+                    // Simple tap = capture the whole screen.
+                    path.reset()
                     onSelected(RectF(0f, 0f, width.toFloat(), height.toFloat()))
+                    return true
+                }
+                val left = bounds.left.coerceIn(0f, width.toFloat())
+                val top = bounds.top.coerceIn(0f, height.toFloat())
+                val right = bounds.right.coerceIn(0f, width.toFloat())
+                val bottom = bounds.bottom.coerceIn(0f, height.toFloat())
+                if (right - left > dp(16f) && bottom - top > dp(16f)) {
+                    onSelected(RectF(left, top, right, bottom))
                 } else {
-                    val left = min(startX, currentX).coerceAtLeast(0f)
-                    val top = min(startY, currentY).coerceAtLeast(0f)
-                    val right = max(startX, currentX).coerceAtMost(width.toFloat())
-                    val bottom = max(startY, currentY).coerceAtMost(height.toFloat())
-                    if (right - left > dp(16f) && bottom - top > dp(16f)) {
-                        onSelected(RectF(left, top, right, bottom))
-                    } else {
-                        onCancel()
-                    }
+                    onCancel()
                 }
                 return true
             }
 
             MotionEvent.ACTION_CANCEL -> {
                 dragging = false
+                path.reset()
                 onCancel()
                 return true
             }

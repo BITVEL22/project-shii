@@ -36,7 +36,7 @@ from pydantic import BaseModel, Field
 
 from . import __version__
 from .auth import is_valid_device_token, is_valid_internal_token
-from .backend import BackendManager
+from .backend import BackendManager, persona_info, plugins_info, set_persona, set_plugin, usage_info
 from .config import ROOT, load_settings
 from .envfile import set_env_var
 from .phone_hub import (
@@ -56,6 +56,7 @@ backend = BackendManager()
 tts = TtsManager()
 device_token = settings.device_token
 public_url = settings.public_url
+vision_model = settings.vision_model
 
 public_app = FastAPI(
     title="Project Shii Gateway (public)",
@@ -97,6 +98,20 @@ class PhoneRPCRequest(BaseModel):
 
 class AgentSwitchRequest(BaseModel):
     profile: str = Field(min_length=1, max_length=64)
+
+
+class PersonaRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=32)
+    prompt: str = Field(min_length=1, max_length=6000)
+
+
+class PluginToggleRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=128)
+    enabled: bool = True
+
+
+class VisionModelRequest(BaseModel):
+    model: str = Field(min_length=1, max_length=128)
 
 
 class TtsRequest(BaseModel):
@@ -183,7 +198,7 @@ async def public_health(authorization: Optional[str] = Header(default=None)) -> 
         "hermes_model_id": current.model,
         "hermes_provider": current.provider,
         "stt_model": os.environ.get("SHII_STT_MODEL", "small"),
-        "vision_model": settings.vision_model if settings.vision_enabled else None,
+        "vision_model": vision_model if settings.vision_enabled else None,
         "phone_connected": len(phones),
         "phones": phones,
     }
@@ -347,7 +362,7 @@ async def vision(
             mime_type=req.mime_type.strip() or "image/jpeg",
             api_base=settings.vision_api_base,
             api_key=settings.vision_api_key,
-            model=settings.vision_model,
+            model=vision_model,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -460,7 +475,7 @@ async def admin_status(request: Request) -> dict[str, Any]:
         "tts": tts.snapshot(),
         "vision": {
             "enabled": settings.vision_enabled,
-            "model": settings.vision_model,
+            "model": vision_model,
             "api_base": settings.vision_api_base,
         },
     }
@@ -523,3 +538,77 @@ async def admin_test_tts(req: TtsTestRequest, request: Request) -> Response:
         logger.exception("Admin TTS test failed")
         raise HTTPException(status_code=503, detail=f"TTS unavailable: {exc}") from exc
     return Response(content=audio, media_type="audio/wav", headers={"Cache-Control": "no-store"})
+
+
+@admin_app.get("/api/persona")
+async def admin_persona(request: Request) -> dict[str, Any]:
+    _require_admin(request)
+    try:
+        info = await asyncio.to_thread(persona_info, backend.profile)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"persona read failed: {exc}") from exc
+    return {"ok": True, **info}
+
+
+@admin_app.post("/api/persona")
+async def admin_set_persona(req: PersonaRequest, request: Request) -> dict[str, Any]:
+    _require_admin(request)
+    try:
+        info = await asyncio.to_thread(set_persona, backend.profile, req.name, req.prompt)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("Set persona failed")
+        raise HTTPException(status_code=502, detail=f"persona save failed: {exc}") from exc
+    logger.info("Persona updated via admin UI: %s", req.name)
+    return {"ok": True, **info}
+
+
+@admin_app.get("/api/plugins")
+async def admin_plugins(request: Request) -> dict[str, Any]:
+    _require_admin(request)
+    try:
+        items = await asyncio.to_thread(plugins_info, backend.profile)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"plugin list failed: {exc}") from exc
+    return {"ok": True, "profile": backend.profile, "plugins": items}
+
+
+@admin_app.post("/api/plugins")
+async def admin_toggle_plugin(req: PluginToggleRequest, request: Request) -> dict[str, Any]:
+    _require_admin(request)
+    try:
+        items = await asyncio.to_thread(set_plugin, backend.profile, req.name, req.enabled)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("Plugin toggle failed")
+        raise HTTPException(status_code=502, detail=f"plugin toggle failed: {exc}") from exc
+    logger.info("Plugin %s set enabled=%s via admin UI", req.name, req.enabled)
+    return {"ok": True, "profile": backend.profile, "plugins": items}
+
+
+@admin_app.get("/api/usage")
+async def admin_usage(
+    request: Request,
+    days: int = Query(default=14, ge=1, le=90),
+) -> dict[str, Any]:
+    _require_admin(request)
+    try:
+        data = await asyncio.to_thread(usage_info, backend.profile, days)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"usage read failed: {exc}") from exc
+    return {"ok": True, "profile": backend.profile, **data}
+
+
+@admin_app.post("/api/vision/model")
+async def admin_set_vision_model(req: VisionModelRequest, request: Request) -> dict[str, Any]:
+    _require_admin(request)
+    model = req.model.strip()
+    if not model or len(model) > 128:
+        raise HTTPException(status_code=400, detail="model tidak valid")
+    vision_model = model
+    set_env_var(ROOT / ".env", "SHII_VISION_MODEL", model)
+    logger.info("Vision model updated via admin UI: %s", model)
+    return {"ok": True, "vision": {"enabled": settings.vision_enabled, "model": vision_model,
+                                   "api_base": settings.vision_api_base}}

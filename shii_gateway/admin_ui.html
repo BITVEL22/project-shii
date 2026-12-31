@@ -7,138 +7,392 @@
 <style>
   :root {
     color-scheme: dark;
-    --bg: #0b1020;
-    --surface: #121a2e;
-    --surface-2: #1a2440;
-    --text: #e5e7eb;
-    --muted: #94a3b8;
+    --bg: #0a0e16;
+    --bg-2: #0f1624;
+    --surface: #141b28;
+    --surface-2: #1b2434;
+    --surface-3: #243044;
+    --text: #e8eef8;
+    --muted: #8fa0b8;
     --primary: #6ee7f9;
-    --on-primary: #07131c;
-    --border: #2c3a57;
+    --primary-2: #a78bfa;
+    --on-primary: #04141b;
+    --border: rgba(255, 255, 255, .08);
+    --border-strong: rgba(255, 255, 255, .14);
     --danger: #f87171;
+    --success: #4ade80;
+    --warning: #fbbf24;
+    --radius-xl: 30px;
+    --radius-lg: 22px;
+    --radius-md: 16px;
+    --radius-sm: 12px;
+    --shadow: 0 18px 50px rgba(0, 0, 0, .35);
   }
   * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
   body {
     margin: 0;
-    background: radial-gradient(circle at top right, #15203a 0, var(--bg) 55%);
-    color: var(--text);
-    font: 15px/1.5 "Inter", "Segoe UI", system-ui, sans-serif;
     min-height: 100vh;
+    color: var(--text);
+    font: 15px/1.55 "Inter", "SF Pro Display", "Segoe UI", system-ui, -apple-system, sans-serif;
+    background:
+      radial-gradient(1100px 520px at 88% -10%, rgba(110, 231, 249, .13), transparent 60%),
+      radial-gradient(900px 500px at -10% 8%, rgba(167, 139, 250, .10), transparent 55%),
+      var(--bg);
   }
-  main { max-width: 900px; margin: 0 auto; padding: 28px 18px 64px; }
-  header { display: flex; align-items: center; gap: 14px; margin-bottom: 24px; }
-  .logo {
-    width: 48px; height: 48px; border-radius: 50%;
+  main { max-width: 1120px; margin: 0 auto; padding: 26px 18px 80px; }
+
+  /* Header */
+  header.top {
+    display: flex; align-items: center; gap: 14px; margin-bottom: 18px;
+  }
+  .eye {
+    width: 52px; height: 52px; border-radius: 50%;
     display: grid; place-items: center;
-    background: var(--surface); border: 1px solid var(--border);
-    color: var(--primary); font-size: 24px;
+    background: radial-gradient(circle at 32% 28%, #1d2a3f, #0c1320 70%);
+    border: 1px solid var(--border-strong);
+    box-shadow: 0 0 0 5px rgba(110, 231, 249, .06), inset 0 0 18px rgba(110, 231, 249, .12);
+    flex: none;
   }
-  h1 { font-size: 24px; margin: 0; color: var(--primary); letter-spacing: .2px; }
-  .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+  .eye svg { width: 34px; height: 34px; }
+  h1 { font-size: 23px; margin: 0; letter-spacing: .2px; font-weight: 700; }
+  .sub { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+  .header-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+
+  /* Tabs */
+  nav.tabs {
+    display: flex; gap: 8px; overflow-x: auto; padding: 6px;
+    background: color-mix(in srgb, var(--surface) 88%, transparent);
+    border: 1px solid var(--border); border-radius: 999px;
+    margin-bottom: 20px; scrollbar-width: none;
+  }
+  nav.tabs::-webkit-scrollbar { display: none; }
+  .tab {
+    border: 0; background: transparent; color: var(--muted);
+    padding: 9px 16px; border-radius: 999px; font-weight: 600; font-size: 13.5px;
+    white-space: nowrap; cursor: pointer; transition: all .15s ease;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active {
+    background: linear-gradient(135deg, rgba(110, 231, 249, .22), rgba(167, 139, 250, .16));
+    color: var(--primary);
+    box-shadow: inset 0 0 0 1px rgba(110, 231, 249, .28);
+  }
+  section.panel { display: none; animation: fade .18s ease; }
+  section.panel.active { display: block; }
+  @keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+  /* Cards & grid */
+  .grid { display: grid; gap: 12px; }
+  .grid.cols-4 { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  .grid.cols-3 { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .grid.cols-2 { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
   .card {
-    background: color-mix(in srgb, var(--surface) 92%, transparent);
-    border: 1px solid var(--border); border-radius: 22px;
-    padding: 18px; backdrop-filter: blur(12px);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 96%, transparent), color-mix(in srgb, var(--bg-2) 96%, transparent));
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    padding: 20px;
+    box-shadow: var(--shadow);
   }
-  .card h2 { font-size: 15px; margin: 0 0 12px; color: var(--primary); }
-  .stat { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 14px; }
-  .stat .k { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .8px; }
-  .stat .v { margin-top: 5px; font-weight: 600; word-break: break-word; }
-  .section { margin-top: 14px; }
+  .card + .card, .card + .grid { margin-top: 14px; }
+  .card h2 { font-size: 15.5px; margin: 0 0 12px; font-weight: 700; letter-spacing: .1px; }
+  .card h2 small { color: var(--muted); font-weight: 500; margin-left: 6px; font-size: 12px; }
+  .card p.hint { color: var(--muted); font-size: 12.5px; margin: 10px 0 0; }
+
+  .stat {
+    background: color-mix(in srgb, var(--surface-2) 82%, transparent);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 15px 16px;
+  }
+  .stat .k { color: var(--muted); font-size: 11px; letter-spacing: .9px; text-transform: uppercase; }
+  .stat .v { margin-top: 6px; font-weight: 650; font-size: 15px; word-break: break-word; }
+  .stat .s { margin-top: 4px; color: var(--muted); font-size: 12px; word-break: break-word; }
+  .stat.accent .v { color: var(--primary); }
+
   .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .row.between { justify-content: space-between; }
+  .grow { flex: 1; min-width: 220px; }
+
+  /* Controls */
+  button, select, input[type="text"], textarea {
+    font: inherit; color: var(--text);
+    background: var(--surface-2);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    padding: 10px 14px;
+    outline: none;
+    transition: border-color .15s ease, box-shadow .15s ease;
+  }
+  input[type="text"]:focus, select:focus, textarea:focus {
+    border-color: rgba(110, 231, 249, .55);
+    box-shadow: 0 0 0 3px rgba(110, 231, 249, .10);
+  }
+  button { cursor: pointer; font-weight: 600; }
+  button:active { transform: scale(.985); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button.primary {
+    background: linear-gradient(135deg, var(--primary), #8be9ff);
+    color: var(--on-primary); border-color: transparent;
+    box-shadow: 0 6px 20px rgba(110, 231, 249, .18);
+  }
+  button.ghost { background: transparent; }
+  button.danger { color: var(--danger); border-color: rgba(248, 113, 113, .35); }
+  button.chip { padding: 7px 12px; border-radius: 999px; font-size: 12.5px; }
+  button.chip.active { border-color: rgba(110, 231, 249, .6); color: var(--primary); background: rgba(110, 231, 249, .10); }
+  select, input[type="text"], textarea { width: 100%; }
+  textarea { min-height: 170px; resize: vertical; line-height: 1.55; }
+  label { display: block; color: var(--muted); font-size: 12px; margin: 12px 0 6px; font-weight: 600; letter-spacing: .2px; }
+  audio { width: 100%; margin-top: 12px; }
+
   code.token {
     display: block; flex: 1; min-width: 220px; padding: 12px 14px;
-    background: #070c18; border: 1px solid var(--border); border-radius: 14px;
-    color: var(--primary); overflow-wrap: anywhere; font-size: 13px;
+    background: #070c14; border: 1px solid var(--border); border-radius: var(--radius-md);
+    color: var(--primary); overflow-wrap: anywhere; font-size: 13px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   }
-  button, select, input[type="text"] {
-    font: inherit; color: var(--text); background: var(--surface-2);
-    border: 1px solid var(--border); border-radius: 14px; padding: 10px 14px;
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 10px; border-radius: 999px;
+    background: rgba(110, 231, 249, .10); color: var(--primary);
+    font-size: 12px; font-weight: 600; border: 1px solid rgba(110, 231, 249, .18);
   }
-  button { cursor: pointer; transition: transform .08s ease, filter .15s ease; }
-  button:active { transform: scale(.97); }
-  button.primary { background: var(--primary); color: var(--on-primary); border-color: transparent; font-weight: 700; }
-  button.danger { color: var(--danger); }
-  button:disabled { opacity: .45; cursor: not-allowed; }
-  label { display: block; color: var(--muted); font-size: 12px; margin: 12px 0 5px; }
-  select, input[type="text"] { width: 100%; }
-  .hint { color: var(--muted); font-size: 12px; margin-top: 10px; }
-  .pill { display: inline-block; padding: 4px 10px; border-radius: 999px; background: #0d2b2f; color: var(--primary); font-size: 12px; }
-  audio { width: 100%; margin-top: 12px; }
+  .pill.muted { color: var(--muted); background: rgba(143, 160, 184, .10); border-color: rgba(143, 160, 184, .18); }
+  .pill.good { color: var(--success); background: rgba(74, 222, 128, .10); border-color: rgba(74, 222, 128, .2); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+  /* Usage */
+  .kpi .v { font-size: 22px; font-variant-numeric: tabular-nums; }
+  .chart-wrap { margin-top: 8px; }
+  .chart-wrap svg { width: 100%; height: auto; display: block; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; color: var(--muted); font-size: 12px; margin-top: 8px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  .model-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+  .model-row:last-child { border-bottom: 0; }
+  .model-row .name { font-weight: 600; font-size: 13.5px; word-break: break-word; }
+  .model-row .meta { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .bar { grid-column: 1 / -1; height: 6px; border-radius: 999px; background: rgba(255, 255, 255, .06); overflow: hidden; }
+  .bar > span { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--primary), var(--primary-2)); }
+
+  /* Plugins */
+  .plugin-tools { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  .plugin-list { display: grid; gap: 8px; max-height: 560px; overflow-y: auto; padding-right: 4px; }
+  .plugin-list::-webkit-scrollbar { width: 6px; }
+  .plugin-list::-webkit-scrollbar-thumb { background: var(--surface-3); border-radius: 99px; }
+  .plugin {
+    display: flex; gap: 12px; align-items: flex-start;
+    padding: 12px 14px; border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--surface-2) 72%, transparent);
+    border: 1px solid var(--border);
+  }
+  .plugin .info { flex: 1; min-width: 0; }
+  .plugin .name { font-weight: 650; font-size: 13.5px; word-break: break-word; }
+  .plugin .desc { color: var(--muted); font-size: 12px; margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .plugin .meta { margin-top: 5px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .switch { position: relative; width: 44px; height: 26px; flex: none; margin-top: 2px; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch span {
+    position: absolute; inset: 0; border-radius: 999px; cursor: pointer;
+    background: var(--surface-3); border: 1px solid var(--border-strong); transition: all .18s ease;
+  }
+  .switch span::after {
+    content: ""; position: absolute; width: 18px; height: 18px; border-radius: 50%;
+    top: 3px; left: 3px; background: #cbdcf0; transition: all .18s ease;
+  }
+  .switch input:checked + span { background: rgba(110, 231, 249, .28); border-color: rgba(110, 231, 249, .5); }
+  .switch input:checked + span::after { transform: translateX(18px); background: var(--primary); }
+  .switch input:disabled + span { opacity: .5; cursor: wait; }
+
   .toast {
     position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
-    background: var(--surface-2); border: 1px solid var(--primary); color: var(--text);
+    background: var(--surface-2); border: 1px solid rgba(110, 231, 249, .4); color: var(--text);
     padding: 11px 18px; border-radius: 999px; opacity: 0; pointer-events: none;
-    transition: opacity .2s ease; z-index: 10;
+    transition: opacity .2s ease; z-index: 50; box-shadow: var(--shadow); max-width: 90vw;
   }
   .toast.show { opacity: 1; }
+  @media (max-width: 640px) {
+    main { padding: 18px 12px 70px; }
+    .card { padding: 16px; border-radius: 24px; }
+    h1 { font-size: 20px; }
+  }
 </style>
 </head>
 <body>
 <main>
-  <header>
-    <div class="logo">◉</div>
+  <header class="top">
+    <div class="eye" aria-hidden="true">
+      <svg viewBox="0 0 64 64" fill="none">
+        <ellipse cx="32" cy="32" rx="25" ry="15" fill="#6ee7f9" fill-opacity=".16" stroke="#6ee7f9" stroke-width="3"/>
+        <circle cx="32" cy="32" r="9" fill="#0a1018" stroke="#6ee7f9" stroke-width="2.5"/>
+        <circle cx="28.5" cy="28.5" r="3" fill="#e8f9ff"/>
+      </svg>
+    </div>
     <div>
       <h1>Shii Server</h1>
       <div class="sub">System Handling Interpretation Interface · admin panel</div>
     </div>
+    <div class="header-actions">
+      <span class="pill muted" id="header-profile">…</span>
+      <button class="ghost chip" id="refresh-all" title="Muat ulang">↻ Refresh</button>
+    </div>
   </header>
 
-  <div class="grid" id="stats">
-    <div class="stat"><div class="k">Gateway</div><div class="v" id="stat-version">…</div></div>
-    <div class="stat"><div class="k">Agent</div><div class="v" id="stat-profile">…</div></div>
-    <div class="stat"><div class="k">Provider / model</div><div class="v" id="stat-model">…</div></div>
-    <div class="stat"><div class="k">STT</div><div class="v" id="stat-stt">…</div></div>
-    <div class="stat"><div class="k">Phone</div><div class="v" id="stat-phone">…</div></div>
-    <div class="stat"><div class="k">TTS</div><div class="v" id="stat-tts">…</div></div>
-  </div>
+  <nav class="tabs" id="tabs">
+    <button class="tab active" data-tab="overview">Ringkasan</button>
+    <button class="tab" data-tab="usage">Penggunaan</button>
+    <button class="tab" data-tab="agent">Agent</button>
+    <button class="tab" data-tab="plugins">Plugin</button>
+    <button class="tab" data-tab="server">Server &amp; Suara</button>
+  </nav>
 
-  <div class="card section">
-    <h2>Device token</h2>
-    <div class="row">
-      <code class="token" id="device-token">…</code>
-      <button id="copy-token">Copy</button>
-      <button class="danger" id="reset-token">Reset</button>
+  <!-- OVERVIEW -->
+  <section class="panel active" id="tab-overview">
+    <div class="grid cols-4" id="stats">
+      <div class="stat accent"><div class="k">Gateway</div><div class="v" id="stat-version">…</div><div class="s" id="stat-uptime">Gateway versi</div></div>
+      <div class="stat"><div class="k">Agent</div><div class="v" id="stat-profile">…</div><div class="s" id="stat-persona">Persona: …</div></div>
+      <div class="stat"><div class="k">Model</div><div class="v" id="stat-model">…</div><div class="s" id="stat-provider">…</div></div>
+      <div class="stat"><div class="k">Phone</div><div class="v" id="stat-phone">…</div><div class="s">WebSocket bridge</div></div>
+      <div class="stat"><div class="k">STT</div><div class="v" id="stat-stt">…</div><div class="s">faster-whisper lokal</div></div>
+      <div class="stat"><div class="k">TTS</div><div class="v" id="stat-tts">…</div><div class="s">Piper lokal</div></div>
+      <div class="stat"><div class="k">Vision</div><div class="v" id="stat-vision">…</div><div class="s">Cari di layar</div></div>
+      <div class="stat"><div class="k">Token 14 hari</div><div class="v" id="stat-tokens">…</div><div class="s" id="stat-calls">…</div></div>
     </div>
-    <div class="hint">Token ini dimasukkan di aplikasi Android → Pengaturan → Device Token. Reset akan memutus token lama; perbarui aplikasi setelah reset.</div>
-  </div>
 
-  <div class="card section">
-    <h2>Akses publik / URL server</h2>
-    <div class="row">
-      <input type="text" id="public-url" placeholder="https://shii.example.com" style="flex:1;min-width:240px">
-      <button class="primary" id="save-public-url">Simpan URL</button>
-      <button id="copy-public-url">Copy</button>
+    <div class="card" style="margin-top:14px">
+      <div class="row between">
+        <h2>Pemakaian token <small>14 hari terakhir</small></h2>
+        <button class="chip ghost" id="overview-open-usage">Lihat detail →</button>
+      </div>
+      <div class="chart-wrap" id="overview-chart"></div>
     </div>
-    <div class="row" id="local-urls" style="margin-top:10px"></div>
-    <div class="hint">URL ini adalah alamat yang ditempel di aplikasi Android → Server URL. Domain Cloudflare/Tunnel tetap diatur di dashboard Cloudflare; daftar di bawah adalah IP lokal server.</div>
-  </div>
+  </section>
 
-  <div class="card section">
-    <h2>Agent</h2>
-    <div class="row">
-      <select id="agent-select" style="flex:1;min-width:200px"></select>
-      <button class="primary" id="save-agent">Ganti agent</button>
-      <span class="pill" id="agent-current"></span>
+  <!-- USAGE -->
+  <section class="panel" id="tab-usage">
+    <div class="grid cols-4 kpi" id="usage-kpis">
+      <div class="stat accent"><div class="k">Total token</div><div class="v" id="usage-total">…</div><div class="s" id="usage-range-label">14 hari</div></div>
+      <div class="stat"><div class="k">Input</div><div class="v" id="usage-input">…</div><div class="s" id="usage-cache">cache …</div></div>
+      <div class="stat"><div class="k">Output</div><div class="v" id="usage-output">…</div><div class="s" id="usage-reasoning">reasoning …</div></div>
+      <div class="stat"><div class="k">API call</div><div class="v" id="usage-calls">…</div><div class="s" id="usage-sessions">… sesi</div></div>
     </div>
-    <div class="hint">Provider dan model mengikuti profil Hermes yang dipilih.</div>
-  </div>
 
-  <div class="card section">
-    <h2>Model suara / TTS</h2>
-    <div class="row">
-      <select id="voice-select" style="flex:1;min-width:220px"></select>
-      <button class="primary" id="save-voice">Simpan suara</button>
+    <div class="card" style="margin-top:14px">
+      <div class="row between">
+        <h2>Grafik token harian</h2>
+        <div class="row" id="usage-range">
+          <button class="chip" data-days="7">7 hari</button>
+          <button class="chip active" data-days="14">14 hari</button>
+          <button class="chip" data-days="30">30 hari</button>
+        </div>
+      </div>
+      <div class="chart-wrap" id="usage-chart"></div>
+      <div class="legend">
+        <span><i style="background:#6ee7f9"></i>Input token</span>
+        <span><i style="background:#a78bfa"></i>Output token</span>
+        <span id="usage-updated" style="margin-left:auto"></span>
+      </div>
     </div>
-    <label for="tts-text">Tes suara</label>
-    <div class="row">
-      <input type="text" id="tts-text" value="Halo, saya Shii. Ada yang bisa saya bantu?" style="flex:1;min-width:220px">
-      <button id="test-voice">Putar tes</button>
+
+    <div class="card" style="margin-top:14px">
+      <h2>Per model</h2>
+      <div id="usage-models"><p class="hint">Belum ada data.</p></div>
     </div>
-    <audio id="tts-audio" controls></audio>
-    <div class="hint">Suara dibuat lokal di server memakai Piper. Pilihan ini juga dipakai aplikasi Android saat menjawab.</div>
-  </div>
+  </section>
+
+  <!-- AGENT -->
+  <section class="panel" id="tab-agent">
+    <div class="card">
+      <h2>Agent aktif</h2>
+      <div class="row">
+        <select id="agent-select" class="grow"></select>
+        <button class="primary" id="save-agent">Ganti agent</button>
+        <span class="pill muted" id="agent-current"></span>
+      </div>
+      <p class="hint">Provider dan model mengikuti profil Hermes yang dipilih; semua pengaturan di bawah berlaku untuk agent aktif.</p>
+    </div>
+
+    <div class="card">
+      <div class="row between">
+        <h2>Persona &amp; aturan pencarian <small id="persona-name-label"></small></h2>
+        <span class="pill" id="persona-pill">…</span>
+      </div>
+      <label for="persona-name">Nama persona</label>
+      <input type="text" id="persona-name" value="shii" spellcheck="false">
+      <label for="persona-prompt">System prompt / persona</label>
+      <textarea id="persona-prompt" spellcheck="false"></textarea>
+      <div class="row" style="margin-top:12px">
+        <button class="primary" id="save-persona">Simpan persona</button>
+        <button class="ghost" id="reload-persona">Muat ulang</button>
+        <span class="hint" style="margin:0">Disimpan ke <code>agent.personalities.&lt;nama&gt;</code> + <code>display.personality</code>.</span>
+      </div>
+      <p class="hint">Aturan di persona ini yang membuat Shii memanggil <code>web_search</code> sebelum menjawab fakta dunia nyata. Perubahan berlaku pada turn berikutnya.</p>
+    </div>
+
+    <div class="card">
+      <h2>Model Vision (Cari di layar)</h2>
+      <div class="row">
+        <input type="text" id="vision-model" class="grow" placeholder="gemini/gemini-3-flash-preview">
+        <button class="primary" id="save-vision">Simpan model</button>
+      </div>
+      <p class="hint" id="vision-base">Endpoint vision dibaca dari konfigurasi server.</p>
+    </div>
+  </section>
+
+  <!-- PLUGINS -->
+  <section class="panel" id="tab-plugins">
+    <div class="card">
+      <div class="row between">
+        <h2>Plugin Hermes <small id="plugin-count"></small></h2>
+        <span class="pill muted" id="plugin-profile">profile</span>
+      </div>
+      <div class="plugin-tools">
+        <input type="text" id="plugin-search" class="grow" placeholder="Cari plugin…" spellcheck="false">
+        <label style="display:flex;align-items:center;gap:8px;margin:0;color:var(--muted);font-size:12.5px">
+          <input type="checkbox" id="plugin-only-enabled" style="width:auto"> Hanya yang aktif
+        </label>
+      </div>
+      <div class="plugin-list" id="plugin-list"><p class="hint">Memuat…</p></div>
+      <p class="hint">Mengaktifkan/menonaktifkan plugin memakai CLI Hermes untuk profile aktif. Perubahan berlaku pada turn berikutnya.</p>
+    </div>
+  </section>
+
+  <!-- SERVER -->
+  <section class="panel" id="tab-server">
+    <div class="card">
+      <h2>Device token</h2>
+      <div class="row">
+        <code class="token" id="device-token">…</code>
+        <button id="copy-token">Copy</button>
+        <button class="danger" id="reset-token">Reset</button>
+      </div>
+      <p class="hint">Token ini dimasukkan di aplikasi Android → Pengaturan → Device Token. Reset akan memutus token lama; perbarui aplikasi setelah reset.</p>
+    </div>
+
+    <div class="card">
+      <h2>Akses publik / URL server</h2>
+      <div class="row">
+        <input type="text" id="public-url" class="grow" placeholder="https://shii.example.com">
+        <button class="primary" id="save-public-url">Simpan URL</button>
+        <button id="copy-public-url">Copy</button>
+      </div>
+      <div class="row" id="local-urls" style="margin-top:10px"></div>
+      <p class="hint">URL ini adalah alamat yang ditempel di aplikasi Android → Server URL. Domain Cloudflare/Tunnel tetap diatur di dashboard Cloudflare.</p>
+    </div>
+
+    <div class="card">
+      <h2>Model suara / TTS</h2>
+      <div class="row">
+        <select id="voice-select" class="grow"></select>
+        <button class="primary" id="save-voice">Simpan suara</button>
+      </div>
+      <label for="tts-text">Tes suara</label>
+      <div class="row">
+        <input type="text" id="tts-text" class="grow" value="Halo, saya Shii. Ada yang bisa saya bantu?">
+        <button id="test-voice">Putar tes</button>
+      </div>
+      <audio id="tts-audio" controls></audio>
+      <p class="hint">Suara dibuat lokal di server memakai Piper. Pilihan ini juga dipakai aplikasi Android saat menjawab.</p>
+    </div>
+  </section>
 </main>
 <div class="toast" id="toast"></div>
 
@@ -152,6 +406,20 @@ function toast(message, ms = 2600) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove('show'), ms);
 }
+function escapeHtml(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function fmtNum(value) {
+  const n = Number(value || 0);
+  if (n >= 1e9) return (n / 1e9).toFixed(2) + 'B';
+  if (n >= 1e6) return (n / 1e6).toFixed(2) + 'M';
+  if (n >= 1e3) return (n / 1e3).toFixed(1) + 'K';
+  return String(n);
+}
+function fmtFull(value) { return Number(value || 0).toLocaleString('id-ID'); }
+
 async function api(path, options = {}) {
   const res = await fetch(path, {
     headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
@@ -176,27 +444,157 @@ async function copyText(text) {
     toast('Tersalin');
   }
 }
-let currentStatus = null;
 
-async function refresh() {
+let currentStatus = null;
+let usageData = null;
+let usageDays = 14;
+let personaData = null;
+let pluginsData = [];
+let pluginMeta = { profile: '' };
+
+/* ---------- Tabs ---------- */
+document.querySelectorAll('.tab').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('section.panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    const tab = $('tab-' + btn.dataset.tab);
+    if (tab) tab.classList.add('active');
+  });
+});
+$('overview-open-usage').addEventListener('click', () => {
+  document.querySelector('.tab[data-tab="usage"]').click();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+});
+
+/* ---------- Usage chart ---------- */
+function renderChart(containerId, days, height = 210) {
+  const el = $(containerId);
+  if (!days || !days.length) {
+    el.innerHTML = '<p class="hint">Belum ada pemakaian token.</p>';
+    return;
+  }
+  const W = 760, H = height, padL = 42, padR = 8, padT = 12, padB = 28;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  const maxVal = Math.max(1, ...days.map(d => d.total_tokens));
+  const step = niceStep(maxVal);
+  const top = Math.ceil(maxVal / step) * step;
+  const bw = plotW / days.length;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Grafik token harian">`;
+  for (let g = 0; g <= 4; g++) {
+    const val = (top / 4) * g;
+    const y = padT + plotH - (val / top) * plotH;
+    svg += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="rgba(255,255,255,.07)" stroke-width="1"/>`;
+    svg += `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="#8fa0b8" font-size="10">${fmtNum(val)}</text>`;
+  }
+  const labelEvery = Math.max(1, Math.ceil(days.length / 7));
+  days.forEach((d, i) => {
+    const x = padL + i * bw;
+    const barW = Math.max(3, bw * 0.55);
+    const bx = x + (bw - barW) / 2;
+    const inH = (d.input_tokens / top) * plotH;
+    const outH = (d.output_tokens / top) * plotH;
+    const baseY = padT + plotH;
+    const inY = baseY - inH;
+    const outY = inY - outH;
+    svg += `<g><title>${d.date}: ${fmtFull(d.total_tokens)} token (in ${fmtFull(d.input_tokens)}, out ${fmtFull(d.output_tokens)})</title>`;
+    svg += `<rect x="${bx}" y="${inY}" width="${barW}" height="${Math.max(0, inH)}" rx="4" fill="#6ee7f9"/>`;
+    if (outH > 0) svg += `<rect x="${bx}" y="${outY}" width="${barW}" height="${Math.max(1, outH)}" rx="4" fill="#a78bfa"/>`;
+    svg += `</g>`;
+    if (i % labelEvery === 0 || i === days.length - 1) {
+      const label = d.date.slice(5);
+      svg += `<text x="${x + bw / 2}" y="${H - 8}" text-anchor="middle" fill="#8fa0b8" font-size="9.5">${label}</text>`;
+    }
+  });
+  svg += '</svg>';
+  el.innerHTML = svg;
+}
+function niceStep(maxVal) {
+  const raw = maxVal / 4;
+  const pow = Math.pow(10, Math.floor(Math.log10(raw || 1)));
+  const n = raw / pow;
+  const nice = n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10;
+  return nice * pow;
+}
+
+function renderUsage(data) {
+  usageData = data;
+  const totals = data.totals || {};
+  $('usage-total').textContent = fmtFull(totals.total_tokens);
+  $('usage-input').textContent = fmtFull(totals.input_tokens);
+  $('usage-cache').textContent = `cache read ${fmtFull(totals.cache_read_tokens)}`;
+  $('usage-output').textContent = fmtFull(totals.output_tokens);
+  $('usage-reasoning').textContent = `reasoning ${fmtFull(totals.reasoning_tokens)}`;
+  $('usage-calls').textContent = fmtFull(totals.api_calls);
+  $('usage-sessions').textContent = `${fmtFull(totals.sessions)} sesi`;
+  $('usage-range-label').textContent = `${usageDays} hari terakhir`;
+  $('stat-tokens').textContent = fmtFull(totals.total_tokens);
+  $('stat-calls').textContent = `${fmtFull(totals.api_calls)} API call · ${fmtFull(totals.sessions)} sesi`;
+  if (data.updated_at) {
+    $('usage-updated').textContent = 'Diperbarui ' + data.updated_at.replace('T', ' ').slice(0, 16);
+  }
+  renderChart('usage-chart', data.days || []);
+  renderChart('overview-chart', data.days || [], 150);
+  const models = data.models || [];
+  if (!models.length) {
+    $('usage-models').innerHTML = '<p class="hint">Belum ada data.</p>';
+  } else {
+    const max = Math.max(1, ...models.map(m => m.total_tokens));
+    $('usage-models').innerHTML = models.map(m => `
+      <div class="model-row">
+        <div class="name">${escapeHtml(m.model)}</div>
+        <div class="meta">${fmtFull(m.total_tokens)} token · ${fmtFull(m.api_calls)} call</div>
+        <div class="bar"><span style="width:${Math.max(3, (m.total_tokens / max) * 100)}%"></span></div>
+        <div class="meta" style="grid-column:1/-1">in ${fmtFull(m.input_tokens)} · out ${fmtFull(m.output_tokens)}${m.reasoning_tokens ? ' · reasoning ' + fmtFull(m.reasoning_tokens) : ''}</div>
+      </div>`).join('');
+  }
+}
+
+async function loadUsage(days = usageDays) {
+  usageDays = days;
+  document.querySelectorAll('#usage-range .chip').forEach(b => {
+    b.classList.toggle('active', Number(b.dataset.days) === days);
+  });
+  try {
+    const data = await api(`/api/usage?days=${days}`);
+    renderUsage(data);
+  } catch (err) {
+    toast(`Gagal memuat usage: ${err.message}`, 4000);
+  }
+}
+document.querySelectorAll('#usage-range .chip').forEach((btn) => {
+  btn.addEventListener('click', () => loadUsage(Number(btn.dataset.days)));
+});
+
+/* ---------- Status ---------- */
+async function loadStatus() {
   try {
     const s = await api('/api/status');
     currentStatus = s;
+    $('header-profile').textContent = `agent · ${s.profile || '-'}`;
     $('stat-version').textContent = s.version || '-';
     $('stat-profile').textContent = s.profile || '-';
-    $('stat-model').textContent = `${s.provider || '-'} · ${s.model || '-'}`;
-    $('stat-stt').textContent = s.stt_model || '-';
+    $('stat-model').textContent = s.model || '-';
+    $('stat-provider').textContent = s.provider_name || s.provider || '-';
     $('stat-phone').textContent = s.phone_connected ? `${s.phone_connected} terhubung` : 'tidak ada';
+    $('stat-stt').textContent = s.stt_model || '-';
     $('stat-tts').textContent = s.tts && s.tts.enabled ? (s.tts.voice || 'aktif') : 'nonaktif';
+    $('stat-vision').textContent = s.vision && s.vision.enabled ? (s.vision.model || 'aktif') : 'nonaktif';
     $('device-token').textContent = s.device_token || '-';
     $('public-url').value = s.public_url || '';
+    if (s.vision) {
+      $('vision-model').value = s.vision.model || '';
+      $('vision-base').textContent = `Endpoint: ${s.vision.api_base || '-'} · ${s.vision.enabled ? 'aktif' : 'nonaktif'}`;
+    }
     const localBox = $('local-urls');
     localBox.innerHTML = '';
-    const locals = [{ label: 'localhost', url: `http://127.0.0.1:${s.public_listen.split(':').pop()}` }].concat(
-      (s.local_addresses || []).map(ip => ({ label: ip, url: `http://${ip}:${s.public_listen.split(':').pop()}` }))
+    const port = (s.public_listen || ':9130').split(':').pop();
+    const locals = [{ label: 'localhost', url: `http://127.0.0.1:${port}` }].concat(
+      (s.local_addresses || []).map(ip => ({ label: ip, url: `http://${ip}:${port}` }))
     );
     for (const item of locals) {
       const btn = document.createElement('button');
+      btn.className = 'chip';
       btn.textContent = item.label;
       btn.title = item.url;
       btn.addEventListener('click', () => { $('public-url').value = item.url; toast(`URL diisi: ${item.url}`); });
@@ -231,10 +629,118 @@ async function refresh() {
     }
     if (s.tts && s.tts.voice) voiceSelect.value = s.tts.voice;
   } catch (err) {
-    toast(`Gagal memuat: ${err.message}`, 4000);
+    toast(`Gagal memuat status: ${err.message}`, 4000);
   }
 }
 
+/* ---------- Persona ---------- */
+function renderPersona(data) {
+  personaData = data;
+  $('persona-name').value = data.name && data.name !== 'none' ? data.name : 'shii';
+  $('persona-prompt').value = data.prompt || '';
+  $('persona-name-label').textContent = data.name && data.name !== 'none' ? data.name : '';
+  $('persona-pill').textContent = data.name && data.name !== 'none' ? `aktif · ${data.name}` : 'tidak ada persona';
+  $('stat-persona').textContent = `Persona: ${data.name && data.name !== 'none' ? data.name : 'default'}`;
+}
+async function loadPersona() {
+  try {
+    renderPersona(await api('/api/persona'));
+  } catch (err) {
+    toast(`Gagal memuat persona: ${err.message}`, 4000);
+  }
+}
+$('reload-persona').addEventListener('click', () => loadPersona());
+$('save-persona').addEventListener('click', async () => {
+  const name = $('persona-name').value.trim().toLowerCase();
+  const prompt = $('persona-prompt').value.trim();
+  if (!name) return toast('Nama persona wajib diisi');
+  if (!prompt) return toast('Prompt persona wajib diisi');
+  try {
+    $('save-persona').disabled = true;
+    const data = await api('/api/persona', { method: 'POST', body: JSON.stringify({ name, prompt }) });
+    renderPersona(data);
+    toast('Persona disimpan');
+  } catch (err) { toast(err.message, 4000); }
+  finally { $('save-persona').disabled = false; }
+});
+
+/* ---------- Vision model ---------- */
+$('save-vision').addEventListener('click', async () => {
+  const model = $('vision-model').value.trim();
+  if (!model) return toast('Model vision wajib diisi');
+  try {
+    $('save-vision').disabled = true;
+    await api('/api/vision/model', { method: 'POST', body: JSON.stringify({ model }) });
+    toast(`Model vision: ${model}`);
+    await loadStatus();
+  } catch (err) { toast(err.message, 4000); }
+  finally { $('save-vision').disabled = false; }
+});
+
+/* ---------- Plugins ---------- */
+function renderPlugins() {
+  const query = $('plugin-search').value.trim().toLowerCase();
+  const onlyEnabled = $('plugin-only-enabled').checked;
+  const items = pluginsData.filter((p) => {
+    if (onlyEnabled && !p.enabled) return false;
+    if (!query) return true;
+    return p.name.toLowerCase().includes(query) || (p.description || '').toLowerCase().includes(query);
+  });
+  const enabledCount = pluginsData.filter(p => p.enabled).length;
+  $('plugin-count').textContent = `${enabledCount}/${pluginsData.length} aktif`;
+  $('plugin-profile').textContent = `profile · ${pluginMeta.profile || '-'}`;
+  if (!items.length) {
+    $('plugin-list').innerHTML = '<p class="hint">Tidak ada plugin yang cocok.</p>';
+    return;
+  }
+  $('plugin-list').innerHTML = items.map(p => `
+    <div class="plugin">
+      <div class="info">
+        <div class="name">${escapeHtml(p.name)}</div>
+        <div class="desc">${escapeHtml(p.description || '')}</div>
+        <div class="meta">
+          <span class="pill ${p.enabled ? 'good' : 'muted'}"><span class="dot"></span>${p.enabled ? 'aktif' : 'nonaktif'}</span>
+          ${p.source ? `<span class="pill muted">${escapeHtml(p.source)}</span>` : ''}
+          ${p.version ? `<span class="pill muted">${escapeHtml(p.version)}</span>` : ''}
+        </div>
+      </div>
+      <label class="switch" title="Aktif / nonaktif">
+        <input type="checkbox" data-plugin="${escapeHtml(p.name)}" ${p.enabled ? 'checked' : ''}>
+        <span></span>
+      </label>
+    </div>`).join('');
+  $('plugin-list').querySelectorAll('input[data-plugin]').forEach((input) => {
+    input.addEventListener('change', async () => {
+      const name = input.dataset.plugin;
+      const enabled = input.checked;
+      input.disabled = true;
+      try {
+        const res = await api('/api/plugins', { method: 'POST', body: JSON.stringify({ name, enabled }) });
+        pluginsData = res.plugins || [];
+        toast(`${name} ${enabled ? 'diaktifkan' : 'dinonaktifkan'}`);
+        renderPlugins();
+      } catch (err) {
+        input.checked = !enabled;
+        input.disabled = false;
+        toast(err.message, 4000);
+      }
+    });
+  });
+}
+async function loadPlugins() {
+  try {
+    const res = await api('/api/plugins');
+    pluginsData = res.plugins || [];
+    pluginMeta = { profile: res.profile || '' };
+    renderPlugins();
+  } catch (err) {
+    toast(`Gagal memuat plugin: ${err.message}`, 4000);
+  }
+}
+$('plugin-search').addEventListener('input', renderPlugins);
+$('plugin-only-enabled').addEventListener('change', renderPlugins);
+
+/* ---------- Actions ---------- */
 $('copy-token').addEventListener('click', () => {
   if (currentStatus && currentStatus.device_token) copyText(currentStatus.device_token);
 });
@@ -243,7 +749,7 @@ $('reset-token').addEventListener('click', async () => {
   try {
     const res = await api('/api/device-token/reset', { method: 'POST', body: '{}' });
     toast('Device token berhasil di-reset');
-    await refresh();
+    await loadStatus();
     if (res.device_token) copyText(res.device_token);
   } catch (err) { toast(err.message, 4000); }
 });
@@ -257,7 +763,7 @@ $('save-public-url').addEventListener('click', async () => {
   try {
     await api('/api/public-url', { method: 'POST', body: JSON.stringify({ url }) });
     toast('URL akses publik disimpan');
-    await refresh();
+    await loadStatus();
   } catch (err) { toast(err.message, 4000); }
 });
 $('save-agent').addEventListener('click', async () => {
@@ -266,7 +772,7 @@ $('save-agent').addEventListener('click', async () => {
   try {
     await api('/api/agent', { method: 'POST', body: JSON.stringify({ profile }) });
     toast(`Agent aktif: ${profile}`);
-    await refresh();
+    await refreshAll();
   } catch (err) { toast(err.message, 4000); }
 });
 $('save-voice').addEventListener('click', async () => {
@@ -275,7 +781,7 @@ $('save-voice').addEventListener('click', async () => {
   try {
     await api('/api/tts/voice', { method: 'POST', body: JSON.stringify({ voice }) });
     toast(`Suara aktif: ${voice}`);
-    await refresh();
+    await loadStatus();
   } catch (err) { toast(err.message, 4000); }
 });
 $('test-voice').addEventListener('click', async () => {
@@ -297,7 +803,13 @@ $('test-voice').addEventListener('click', async () => {
   } catch (err) { toast(err.message, 4000); }
   finally { $('test-voice').disabled = false; }
 });
-refresh();
+$('refresh-all').addEventListener('click', () => refreshAll());
+
+async function refreshAll() {
+  await loadStatus();
+  await Promise.all([loadUsage(usageDays), loadPersona(), loadPlugins()]);
+}
+refreshAll();
 </script>
 </body>
 </html>

@@ -2,7 +2,7 @@
 
 **Shii** = **System Handling Interpretation Interface**
 
-**Status:** Android **0.5.1** + server **0.3.2**. Miuix floating menu/panel, opacity control, drag-down menu dismiss, server-side Piper TTS with voice picker, admin web UI, Debian installer, and stable signing key so sideload updates keep data.
+**Status:** Android **0.6.0** + server **0.3.3**. Miuix floating menu/panel, opacity control, drag-down menu dismiss, server-side Piper TTS with voice picker, admin web UI, Debian installer, and stable signing key so sideload updates keep data.
 
 ## What is running
 
@@ -94,7 +94,13 @@ After install: open the admin UI, copy the device token (or reset it), and enter
 
 Current recommendation: **keep one monorepo for now**. Server and Android are versioned together, share the protocol, and the installer is small. Split the server into its own repo later if the server needs public releases/independent update cadence. The client README can then link to the server repo's installer.
 
-## Android app 0.5.1
+## Android app 0.6.0
+
+Changes in 0.6.0:
+
+- **Freehand Circle-to-Search lasso.** The screen picker now lets you draw any freehand shape (circle, box, squiggle) like a paint app; the drawn area is punched out of the dim layer and its bounding box is cropped for vision. Tap = whole screen, Batal = cancel.
+- **Shii agent persona forces web search.** `display.personality=shii` sets a persona prompt in `agent.personalities.shii` that requires `web_search` before answering real-world facts (releases, news, prices, people, products) and forbids calling something fake without verification. Verified in agent logs: the question about POU 3D triggered DDGS `web_search` before the answer.
+- **Admin web UI 2.0 (Miuix dark theme).** Tabs: Ringkasan, Penggunaan, Agent, Plugin, Server & Suara. New token usage dashboard with 7/14/30-day input/output chart, model breakdown, persona editor, vision model setting, and Hermes plugin toggles — all backed by new admin endpoints (`/api/persona`, `/api/plugins`, `/api/usage`, `/api/vision/model`).
 
 Changes in 0.5.1:
 
@@ -171,7 +177,7 @@ Features:
 - Text chat, voice recording → STT, server TTS reply with Android TTS fallback.
 - No root required.
 
-Known limits of 0.5.1:
+Known limits of 0.6.0:
 
 - Floating Miuix UI has been compiled and APK-built, but not yet tested on the physical phone. Please report if the overlay panel/IME behaves differently on XOS 16.
 - Progress is stage progress (record → STT → chat → done); per-action task progress (YouTube steps) arrives with the action engine.
