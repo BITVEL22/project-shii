@@ -181,19 +181,25 @@ fun FloatingMenu(
                     background = MiuixTheme.colorScheme.primary,
                     tint = MiuixTheme.colorScheme.onPrimary,
                     contentDescription = "Bicara ke Shii",
-                    onClick = actions.onVoice
+                    onClick = actions.onVoice,
+                    onDragBy = actions.onMenuDragBy,
+                    onDragEnd = actions.onMenuDragEnd
                 ) { color -> SpeakingIcon(color) }
                 MenuOption(
                     background = MiuixTheme.colorScheme.surfaceVariant,
                     tint = MiuixTheme.colorScheme.onBackground,
-                    contentDescription = "Tutup menu",
-                    onClick = actions.onCloseMenu
+                    contentDescription = "Matikan mata Shii",
+                    onClick = actions.onCloseMenu,
+                    onDragBy = actions.onMenuDragBy,
+                    onDragEnd = actions.onMenuDragEnd
                 ) { color -> CloseIcon(color) }
                 MenuOption(
                     background = MiuixTheme.colorScheme.surfaceVariant,
                     tint = MiuixTheme.colorScheme.onBackground,
                     contentDescription = "Ketik ke Shii",
-                    onClick = actions.onKeyboard
+                    onClick = actions.onKeyboard,
+                    onDragBy = actions.onMenuDragBy,
+                    onDragEnd = actions.onMenuDragEnd
                 ) { color -> KeyboardIcon(color) }
             }
         }
@@ -206,6 +212,8 @@ private fun MenuOption(
     tint: Color,
     contentDescription: String,
     onClick: () -> Unit,
+    onDragBy: (Float) -> Unit,
+    onDragEnd: () -> Unit,
     content: @Composable (Color) -> Unit
 ) {
     Box(
@@ -214,6 +222,19 @@ private fun MenuOption(
             .clip(CircleShape)
             .background(background)
             .border(1.dp, MiuixTheme.colorScheme.outline.copy(alpha = 0.35f), CircleShape)
+            .pointerInput(Unit) {
+                // Dragging may start on a button (child clickable consumes the
+                // down event), so every option also forwards vertical drags to
+                // the menu window.
+                detectDragGestures(
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        onDragBy(dragAmount.y)
+                    },
+                    onDragEnd = { onDragEnd() },
+                    onDragCancel = { onDragEnd() }
+                )
+            }
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -227,7 +248,7 @@ fun DismissTarget(ui: OverlayUiState) {
         Card(
             modifier = Modifier
                 .fillMaxSize()
-                .alpha(ui.opacity),
+                .alpha(1f),
             cornerRadius = 32.dp,
             insideMargin = PaddingValues(8.dp),
             colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.surface)

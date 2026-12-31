@@ -72,7 +72,8 @@ class EyeOverlayService : Service() {
         // ComposeView while its click is still being dispatched crashes on
         // some OEM window managers (XOS/Android 16).
         onVoice = { uiAction { closeMenu(); showPanel(startVoice = true) } },
-        onCloseMenu = { uiAction { closeMenu() } },
+        // Middle X = turn the floating eye off (panels/menu closed, service stops).
+        onCloseMenu = { uiAction { dismissEye() } },
         onKeyboard = { uiAction { closeMenu(); showPanel(requestKeyboard = true) } },
         onMenuDragBy = { dy -> dragMenuBy(dy) },
         onMenuDragEnd = { uiAction { endMenuDrag() } },
@@ -133,6 +134,7 @@ class EyeOverlayService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        isRunning = true
         store = SettingsStore(this)
         api = ShiiApi(store)
         recorder = VoiceRecorder(this)
@@ -145,11 +147,15 @@ class EyeOverlayService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            dismissEye()
+            return START_NOT_STICKY
+        }
         startForegroundCompat()
         if (Settings.canDrawOverlays(this) && eyeView == null) {
             showEye()
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     private fun startForegroundCompat() {
@@ -159,11 +165,18 @@ class EyeOverlayService : Service() {
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val stopOverlay = PendingIntent.getService(
+            this,
+            1,
+            Intent(this, EyeOverlayService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setContentTitle(getString(R.string.app_name))
             .setContentText(getString(R.string.overlay_notification))
             .setContentIntent(openApp)
+            .addAction(0, "Matikan", stopOverlay)
             .setOngoing(true)
             .setSilent(true)
             .build()
@@ -340,7 +353,7 @@ class EyeOverlayService : Service() {
             return
         }
         menuDragDistance += dy
-        setDismissArmed(menuDragDistance > dp(64))
+        setDismissArmed(menuDragDistance > dp(48))
     }
 
     private fun endMenuDrag() {
@@ -410,6 +423,11 @@ class EyeOverlayService : Service() {
         eyeView = null
         eyeParams = null
         safeRemove(eye)
+        Toast.makeText(this, "Mata Shii dimatikan", Toast.LENGTH_SHORT).show()
+        try {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } catch (_: RuntimeException) {
+        }
         stopSelf()
     }
 
@@ -621,6 +639,7 @@ class EyeOverlayService : Service() {
     }
 
     override fun onDestroy() {
+        isRunning = false
         getSharedPreferences(SettingsStore.PREFS_NAME, MODE_PRIVATE)
             .unregisterOnSharedPreferenceChangeListener(prefsListener)
         scope.cancel()
@@ -658,6 +677,11 @@ class EyeOverlayService : Service() {
         private const val CHANNEL_ID = "shii_overlay"
         private const val NOTIFICATION_ID = 1001
         private const val PREFS_NAME = "shii_overlay"
+        private const val ACTION_STOP = "dev.projectshii.assistant.action.STOP_OVERLAY"
+
+        /** Shared with MainActivity so the in-app button can toggle the eye. */
+        @Volatile
+        var isRunning: Boolean = false
     }
 }
 

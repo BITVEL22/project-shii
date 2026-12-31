@@ -18,12 +18,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -47,6 +50,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -66,6 +70,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var recorder: VoiceRecorder
     private lateinit var tts: TtsController
     private val overlayAllowed = mutableStateOf(false)
+    private val overlayRunning = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,13 +81,15 @@ class MainActivity : ComponentActivity() {
         tts = TtsController(this, api, store)
         setContent {
             val canOverlay by overlayAllowed
+            val eyeRunning by overlayRunning
             ShiiTheme {
                 ShiiScreen(
                     store = store,
                     api = api,
                     recorder = recorder,
                     tts = tts,
-                    overlayAllowed = canOverlay
+                    overlayAllowed = canOverlay,
+                    overlayRunning = eyeRunning
                 )
             }
         }
@@ -91,6 +98,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         overlayAllowed.value = Settings.canDrawOverlays(this)
+        overlayRunning.value = EyeOverlayService.isRunning
     }
 
     override fun onDestroy() {
@@ -105,7 +113,8 @@ private fun ShiiScreen(
     api: ShiiApi,
     recorder: VoiceRecorder,
     tts: TtsController,
-    overlayAllowed: Boolean
+    overlayAllowed: Boolean,
+    overlayRunning: Boolean
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -128,7 +137,16 @@ private fun ShiiScreen(
     val inputState = rememberTextFieldState()
     var busy by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
-    var overlayStarted by remember { mutableStateOf(false) }
+    var overlayStarted by remember { mutableStateOf(overlayRunning) }
+    LaunchedEffect(overlayRunning) {
+        overlayStarted = overlayRunning
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            overlayStarted = EyeOverlayService.isRunning
+            delay(700)
+        }
+    }
     var status by remember {
         mutableStateOf(if (!store.isConfigured) "Atur Server URL & token" else "Siap")
     }
@@ -242,10 +260,16 @@ private fun ShiiScreen(
         if (granted) beginRecording() else audioPermission.launch(Manifest.permission.RECORD_AUDIO)
     }
 
-    fun openOverlay() {
+    fun toggleOverlay() {
         if (!store.isConfigured) {
             status = "Atur Server URL & token dulu"
             showSettings = true
+            return
+        }
+        if (overlayStarted || EyeOverlayService.isRunning) {
+            context.stopService(Intent(context, EyeOverlayService::class.java))
+            overlayStarted = false
+            status = "Mata Shii dimatikan"
             return
         }
         if (!overlayAllowed) {
@@ -270,8 +294,7 @@ private fun ShiiScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
+                .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime))
         ) {
             Row(
                 modifier = Modifier
@@ -307,11 +330,11 @@ private fun ShiiScreen(
                     modifier = Modifier.weight(1f)
                 )
                 Button(
-                    onClick = { openOverlay() },
+                    onClick = { toggleOverlay() },
                     colors = ButtonDefaults.buttonColors()
                 ) {
                     Text(
-                        if (overlayStarted) "Mata aktif"
+                        if (overlayStarted) "Matikan Mata"
                         else if (overlayAllowed) "Tampilkan Mata"
                         else "Izin Mata"
                     )
